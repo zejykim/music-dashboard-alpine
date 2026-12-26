@@ -1,0 +1,28 @@
+#!/sbin/openrc-run
+
+name="music-dashboard"
+description="Music Server Web Management Dashboard"
+
+export PATH="${HOME}/.local/bin:/usr/local/bin:${PATH}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+
+: "${APP_PORT:=8000}"
+if [ -f "${HOME}/.config/music-dashboard/web.env" ]; then
+    # shellcheck disable=SC1091
+    . "${HOME}/.config/music-dashboard/web.env"
+fi
+
+directory="/srv/music-dashboard"
+command="/srv/music-dashboard/music-dashboard"
+command_args="--host 0.0.0.0 --port ${APP_PORT} --data-dir /srv/music-dashboard/data"
+
+supervisor="supervise-daemon"
+respawn_delay=3
+respawn_period=60
+respawn_max=0
+output_log="/tmp/music-dashboard.log"
+error_log="/tmp/music-dashboard.log"
+
+depend() {
+    after pipewire pipewire-pulse wireplumber
+}

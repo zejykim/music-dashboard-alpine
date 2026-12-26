@@ -1,0 +1,166 @@
+#!/bin/sh
+set -eu
+export PATH="/usr/sbin:/usr/bin:/sbin:/bin"
+
+ACTION="${1:-}"
+if [ -z "$ACTION" ]; then
+    echo "Usage: $0 <radio|rescan|connect|disconnect|forget> [args...]" >&2
+    exit 2
+fi
+
+require_nmcli() {
+    if ! command -v nmcli >/dev/null 2>&1; then
+        echo "nmcli is not installed" >&2
+        exit 1
+    fi
+    if [ "$(nmcli -t -f RUNNING general 2>/dev/null || true)" != "running" ]; then
+        echo "NetworkManager is not running" >&2
+        exit 1
+    fi
+}
+
+find_wifi_device() {
+    nmcli -t -f DEVICE,TYPE device status 2>/dev/null | awk -F: '$2=="wifi"{print $1; exit}'
+}
+
+find_saved_uuids_for_ssid() {
+    target_ssid="$1"
+    nmcli -t -f UUID,TYPE connection show 2>/dev/null | awk -F: '$2=="802-11-wireless"{print $1}' | while IFS= read -r con_uuid; do
+        [ -z "$con_uuid" ] && continue
+        con_ssid="$(nmcli -g 802-11-wireless.ssid connection show uuid "$con_uuid" 2>/dev/null || true)"
+        if [ "$con_ssid" = "$target_ssid" ]; then
+            printf '%s\n' "$con_uuid"
+        fi
+    done
+}
+
+decode_b64() {
+    printf '%s' "$1" | base64 -d 2>/dev/null
+}
+
+case "$ACTION" in
+    radio)
+        STATE="${2:-}"
+        if [ "$STATE" != "on" ] && [ "$STATE" != "off" ]; then
+            echo "Usage: $0 radio <on|off>" >&2
+            exit 2
+        fi
+        if command -v nmcli >/dev/null 2>&1 && [ "$(nmcli -t -f RUNNING general 2>/dev/null || true)" = "running" ]; then
+            nmcli radio wifi "$STATE"
+            exit 0
+        fi
+        if command -v rfkill >/dev/null 2>&1; then
+            if [ "$STATE" = "on" ]; then
+                rfkill unblock wifi
+            else
+                rfkill block wifi
+            fi
+            exit 0
+        fi
+        echo "No Wi-Fi radio control tool (nmcli or rfkill) available" >&2
+        exit 1
+        ;;
+
+    rescan)
+        require_nmcli
+        OUT="$(nmcli device wifi rescan 2>&1)" || {
+            if printf '%s' "$OUT" | grep -qi "not allowed immediately"; then
+                exit 0
+            fi
+            printf '%s\n' "$OUT" >&2
+            exit 1
+        }
+        ;;
+
+    connect)
+        require_nmcli
+        IFS= read -r SSID_B64 || SSID_B64=""
+        IFS= read -r PASS_B64 || PASS_B64=""
+        IFS= read -r HIDDEN || HIDDEN="no"
+
+        SSID="$(decode_b64 "$SSID_B64")"
+        PASS=""
+        if [ -n "$PASS_B64" ]; then
+            PASS="$(decode_b64 "$PASS_B64")"
+        fi
+
+        if [ -z "$SSID" ] || [ "${#SSID}" -gt 64 ]; then
+            echo "Invalid SSID" >&2
+            exit 2
+        fi
+
+        WIFI_DEV="$(find_wifi_device)"
+        if [ -z "$WIFI_DEV" ]; then
+            echo "No Wi-Fi device found" >&2
+            exit 1
+        fi
+
+        SAVED_UUIDS="$(find_saved_uuids_for_ssid "$SSID" || true)"
+        FIRST_UUID="$(printf '%s\n' "$SAVED_UUIDS" | sed -n '1p')"
+
+        if [ -z "$PASS" ] && [ "$HIDDEN" != "yes" ] && [ -n "$FIRST_UUID" ]; then
+            nmcli --wait 20 connection up uuid "$FIRST_UUID" ifname "$WIFI_DEV"
+            exit 0
+        fi
+
+        if [ "$HIDDEN" = "yes" ]; then
+            nmcli device wifi rescan ssid "$SSID" 2>/dev/null || true
+            sleep 1
+        fi
+
+        set -- --wait 25 device wifi connect "$SSID" ifname "$WIFI_DEV"
+        if [ -n "$PASS" ]; then
+            set -- "$@" password "$PASS"
+        fi
+        if [ "$HIDDEN" = "yes" ]; then
+            set -- "$@" hidden yes
+        fi
+
+        if nmcli "$@"; then
+            exit 0
+        fi
+
+        if [ -n "$PASS" ] && [ -n "$SAVED_UUIDS" ]; then
+            printf '%s\n' "$SAVED_UUIDS" | while IFS= read -r u; do
+                [ -z "$u" ] && continue
+                nmcli connection delete uuid "$u" >/dev/null 2>&1 || true
+            done
+            nmcli "$@"
+            exit 0
+        fi
+        exit 1
+        ;;
+
+    disconnect)
+        require_nmcli
+        WIFI_DEV="$(find_wifi_device)"
+        if [ -z "$WIFI_DEV" ]; then
+            echo "No Wi-Fi device found" >&2
+            exit 1
+        fi
+        nmcli device disconnect "$WIFI_DEV"
+        ;;
+
+    forget)
+        require_nmcli
+        IFS= read -r SSID_B64 || SSID_B64=""
+        SSID="$(decode_b64 "$SSID_B64")"
+        if [ -z "$SSID" ]; then
+            echo "Invalid SSID" >&2
+            exit 2
+        fi
+        SAVED_UUIDS="$(find_saved_uuids_for_ssid "$SSID" || true)"
+        if [ -z "$SAVED_UUIDS" ]; then
+            exit 0
+        fi
+        printf '%s\n' "$SAVED_UUIDS" | while IFS= read -r u; do
+            [ -z "$u" ] && continue
+            nmcli connection delete uuid "$u"
+        done
+        ;;
+
+    *)
+        echo "Unknown action: $ACTION" >&2
+        exit 2
+        ;;
+esac

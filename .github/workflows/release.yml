@@ -1,0 +1,81 @@
+name: Build & Publish Release Binaries
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v2.3.0)'
+        required: true
+        default: 'v2.3.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go 1.24
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+
+      - name: Resolve release tag and version
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VER="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Run vet and tests
+        run: |
+          go vet ./...
+          go test -count=1 ./...
+
+      - name: Build static Linux binaries (amd64 & arm64)
+        env:
+          VER: ${{ steps.meta.outputs.version }}
+        run: |
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+            go build -trimpath -ldflags="-s -w -X music-dashboard/internal/config.AppVersion=${VER}" \
+            -o dist/music-dashboard-linux-amd64 ./cmd/music-dashboard
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+            go build -trimpath -ldflags="-s -w -X music-dashboard/internal/config.AppVersion=${VER}" \
+            -o dist/music-dashboard-linux-arm64 ./cmd/music-dashboard
+          (cd dist && sha256sum music-dashboard-linux-amd64 music-dashboard-linux-arm64 > SHA256SUMS.txt)
+
+      - name: Create GitHub Release if missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "music-dashboard-alpine ${TAG}" \
+              --generate-notes
+          fi
+
+      - name: Upload binaries and checksums to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          gh release upload "$TAG" \
+            dist/music-dashboard-linux-amd64 \
+            dist/music-dashboard-linux-arm64 \
+            dist/SHA256SUMS.txt \
+            --clobber

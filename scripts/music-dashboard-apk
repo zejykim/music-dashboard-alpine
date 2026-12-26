@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+export PATH="/usr/sbin:/usr/bin:/sbin:/bin"
+
+if [ "$#" -ne 1 ]; then
+    echo "Usage: $0 <update|upgrade|dist-upgrade|clean>" >&2
+    exit 2
+fi
+
+ACTION="$1"
+
+case "$ACTION" in
+    update)
+        exec /sbin/apk update
+        ;;
+    upgrade)
+        exec /sbin/apk upgrade
+        ;;
+    dist-upgrade)
+        exec /sbin/apk upgrade --available
+        ;;
+    clean)
+        exec /sbin/apk cache clean
+        ;;
+    *)
+        echo "Unknown action: $ACTION" >&2
+        exit 2
+        ;;
+esac

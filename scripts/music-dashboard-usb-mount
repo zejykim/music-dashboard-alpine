@@ -1,0 +1,176 @@
+#!/bin/sh
+set -eu
+export PATH="/usr/sbin:/usr/bin:/sbin:/bin"
+
+if [ "$#" -ne 2 ]; then
+    echo "Usage: $0 <mount|unmount|cleanup> <devname>" >&2
+    exit 2
+fi
+
+ACTION="$1"
+DEV_NAME="$2"
+
+if ! printf '%s' "$DEV_NAME" | grep -Eq '^[a-zA-Z0-9_-]{2,32}$'; then
+    echo "Invalid device name: $DEV_NAME" >&2
+    exit 2
+fi
+
+DEV_PATH="/dev/$DEV_NAME"
+MOUNT_BASE="/media/musicbox"
+
+if [ -f /etc/default/music-dashboard-usb ]; then
+    # shellcheck disable=SC1091
+    . /etc/default/music-dashboard-usb || true
+fi
+
+DASHBOARD_USER="${DASHBOARD_USER:-${SUDO_USER:-}}"
+if [ -z "$DASHBOARD_USER" ]; then
+    DASHBOARD_USER="$(awk -F: '$3 >= 1000 && $3 < 65000 {print $1; exit}' /etc/passwd || true)"
+fi
+TARGET_UID="$(id -u "${DASHBOARD_USER:-root}" 2>/dev/null || echo 1000)"
+TARGET_GID="$(id -g "${DASHBOARD_USER:-root}" 2>/dev/null || echo 1000)"
+
+is_usb_or_removable() {
+    dev="$1"
+    if command -v udevadm >/dev/null 2>&1; then
+        props="$(udevadm info --query=property --name="$dev" 2>/dev/null || true)"
+        if printf '%s\n' "$props" | grep -Eq '^(ID_BUS=usb|ID_USB_DRIVER=)'; then
+            return 0
+        fi
+    fi
+
+    base="$(basename "$dev")"
+    sys_target=""
+    if [ -e "/sys/class/block/$base" ]; then
+        sys_target="$(readlink -f "/sys/class/block/$base" 2>/dev/null || true)"
+        case "$sys_target" in
+            */usb*) return 0 ;;
+        esac
+        if [ -f "/sys/class/block/$base/removable" ] && [ "$(cat "/sys/class/block/$base/removable" 2>/dev/null || echo 0)" = "1" ]; then
+            return 0
+        fi
+    fi
+
+    if command -v lsblk >/dev/null 2>&1; then
+        parent="$(lsblk -no PKNAME "$dev" 2>/dev/null | head -n1 || true)"
+        if [ -n "$parent" ]; then
+            if [ -e "/sys/block/$parent" ]; then
+                p_target="$(readlink -f "/sys/block/$parent" 2>/dev/null || true)"
+                case "$p_target" in
+                    */usb*) return 0 ;;
+                esac
+                if [ -f "/sys/block/$parent/removable" ] && [ "$(cat "/sys/block/$parent/removable" 2>/dev/null || echo 0)" = "1" ]; then
+                    return 0
+                fi
+            fi
+            info="$(lsblk -no TRAN,RM,HOTPLUG "/dev/$parent" 2>/dev/null | head -n1 || true)"
+            set -- $info
+            tran="${1:-}"
+            rm="${2:-}"
+            hp="${3:-}"
+            if [ "$tran" = "usb" ] || [ "$rm" = "1" ] || [ "$hp" = "1" ]; then
+                return 0
+            fi
+        fi
+    fi
+    return 1
+}
+
+sanitize_name() {
+    raw="$1"
+    clean="$(printf '%s' "$raw" | tr -cd 'a-zA-Z0-9._-' | sed 's/^\.*//')"
+    printf '%s' "${clean:-$DEV_NAME}"
+}
+
+find_mountpoint() {
+    dev="$1"
+    if command -v findmnt >/dev/null 2>&1; then
+        findmnt -rn -S "$dev" -o TARGET 2>/dev/null | head -n1 || true
+    else
+        awk -v d="$dev" '$1 == d {print $2; exit}' /proc/mounts 2>/dev/null || true
+    fi
+}
+
+cleanup_empty_dirs() {
+    [ -d "$MOUNT_BASE" ] || return 0
+    for d in "$MOUNT_BASE"/*; do
+        [ -d "$d" ] || continue
+        rmdir "$d" 2>/dev/null || true
+    done
+}
+
+case "$ACTION" in
+    mount)
+        if [ ! -b "$DEV_PATH" ]; then
+            echo "Device not found: $DEV_PATH" >&2
+            exit 1
+        fi
+        EXISTING="$(find_mountpoint "$DEV_PATH")"
+        if [ -n "$EXISTING" ]; then
+            echo "$EXISTING"
+            exit 0
+        fi
+        if ! is_usb_or_removable "$DEV_PATH"; then
+            echo "Refusing non-USB device: $DEV_PATH" >&2
+            exit 3
+        fi
+        FSTYPE="$(blkid -o value -s TYPE "$DEV_PATH" 2>/dev/null | head -n1 || true)"
+        if [ -z "$FSTYPE" ]; then
+            echo "No filesystem found on $DEV_PATH" >&2
+            exit 1
+        fi
+        LABEL="$(blkid -o value -s LABEL "$DEV_PATH" 2>/dev/null | head -n1 || true)"
+        BASE_NAME="$(sanitize_name "${LABEL:-$DEV_NAME}")"
+        mkdir -p "$MOUNT_BASE"
+        MNT_DIR="$MOUNT_BASE/$BASE_NAME"
+        if mountpoint -q "$MNT_DIR" 2>/dev/null; then
+            MNT_DIR="$MOUNT_BASE/${BASE_NAME}-${DEV_NAME}"
+        fi
+        mkdir -p "$MNT_DIR"
+        case "$FSTYPE" in
+            vfat|msdos)
+                mount -t "$FSTYPE" -o "uid=${TARGET_UID},gid=${TARGET_GID},utf8=1,umask=0022,noatime" "$DEV_PATH" "$MNT_DIR"
+                ;;
+            exfat|ntfs|ntfs3)
+                mount -t "$FSTYPE" -o "uid=${TARGET_UID},gid=${TARGET_GID},umask=0022,noatime" "$DEV_PATH" "$MNT_DIR"
+                ;;
+            *)
+                mount -o "noatime" "$DEV_PATH" "$MNT_DIR"
+                ;;
+        esac
+        echo "$MNT_DIR"
+        ;;
+    unmount)
+        EXISTING="$(find_mountpoint "$DEV_PATH")"
+        if [ -z "$EXISTING" ]; then
+            exit 0
+        fi
+        case "$EXISTING" in
+            /media/*|/mnt/*|/run/media/*) ;;
+            *)
+                echo "Refusing to unmount protected path: $EXISTING" >&2
+                exit 3
+                ;;
+        esac
+        sync
+        umount "$EXISTING"
+        case "$EXISTING" in
+            "$MOUNT_BASE/"*)
+                [ -d "$EXISTING" ] && rmdir "$EXISTING" 2>/dev/null || true
+                ;;
+        esac
+        ;;
+    cleanup)
+        EXISTING="$(find_mountpoint "$DEV_PATH")"
+        case "$EXISTING" in
+            "$MOUNT_BASE/"*)
+                umount -l "$EXISTING" 2>/dev/null || true
+                ;;
+        esac
+        cleanup_empty_dirs
+        ;;
+    *)
+        echo "Unknown action: $ACTION" >&2
+        exit 2
+        ;;
+esac

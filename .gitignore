@@ -1,0 +1,14 @@
+deploy-local.ps1
+.env
+.env.*
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.venv/
+venv/
+data/
+scratch_test.html
+.DS_Store
+/dist/
+/music-dashboard
+/music-dashboard.exe

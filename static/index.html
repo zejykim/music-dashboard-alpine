@@ -1,0 +1,2693 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Music Dashboard</title>
+  <!-- Theme Preload (Prevent FOUC) -->
+  <script>
+    (function () {
+      try {
+        var mode = localStorage.getItem('musicbox_theme') || 'system';
+        var isLight = mode === 'light' || (mode === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+        document.documentElement.classList.toggle('light-mode', !!isLight);
+      } catch (e) {}
+    })();
+  </script>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <!-- Vue 3 CDN -->
+  <script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <!-- Vue Cloak & Hidden Guard Style -->
+  <style>
+    [v-cloak] { display: none !important; }
+    main[style*="display: none"] { display: none !important; }
+    i[data-lucide] {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      vertical-align: middle;
+      font-style: normal;
+      line-height: 1;
+    }
+    i[data-lucide] > svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+    }
+    i[data-lucide].fill-current > svg {
+      fill: currentColor;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    button:disabled {
+      cursor: not-allowed !important;
+    }
+    .dsp-dot {
+      display: inline-block;
+      width: 0.375rem;
+      height: 0.375rem;
+      min-width: 0.375rem;
+      min-height: 0.375rem;
+      border-radius: 9999px;
+      flex-shrink: 0;
+      background-color: #64748b;
+    }
+    .dsp-dot-mono-on {
+      background-color: #fbbf24;
+    }
+    .dsp-btn-off {
+      background-color: rgba(30, 41, 59, 0.8);
+      border-color: rgba(51, 65, 85, 0.8);
+      color: #94a3b8;
+    }
+    .dsp-btn-off:hover {
+      background-color: #334155;
+      color: #e2e8f0;
+    }
+    .dsp-btn-mono-on {
+      background-color: rgba(245, 158, 11, 0.15);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: #fcd34d;
+    }
+
+    .dsp-dot-switch-on {
+      background-color: #34d399;
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.65);
+    }
+
+    .dsp-btn-switch-on {
+      background-color: rgba(16, 185, 129, 0.15);
+      border-color: rgba(16, 185, 129, 0.4);
+      color: #6ee7b7;
+    }
+  </style>
+  <!-- Custom CSS -->
+  <link rel="stylesheet" href="/static/css/style.css?v=20261207_02">
+  <link id="app-favicon" rel="icon" href="/api/system/favicon">
+  <link id="app-shortcut-favicon" rel="shortcut icon" href="/api/system/favicon">
+</head>
+
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased flex flex-col">
+  <div id="app" class="flex-1 flex flex-col max-w-5xl w-full mx-auto p-4 md:p-6" v-cloak>
+
+    <!-- Top Header -->
+    <header class="flex items-center justify-between pb-4 mb-4 border-b border-slate-800/80">
+      <div class="flex items-center space-x-3 min-w-0">
+        <button type="button" @click="selectTab('audio')"
+          class="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-purple-500/20 shrink-0 cursor-pointer hover:brightness-110 active:scale-95 transition overflow-hidden"
+          title="오디오 제어로 이동" aria-label="오디오 제어로 이동">
+          <img v-if="system.app_icon === 'custom'" :src="customIconUrl" alt="App Icon"
+            class="w-full h-full object-cover" />
+          <i v-else :data-lucide="system.app_icon || 'music'" class="w-5 h-5 text-white"></i>
+        </button>
+        <div class="flex items-center space-x-1.5 min-w-0">
+          <h1 class="text-xl font-bold tracking-tight text-white truncate">
+            {{ system.display_name || system.hostname || 'MusicBox' }}
+          </h1>
+          <span v-if="isSharedMode"
+            class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0"
+            title="공용 서버 모드: 호스트 전역 제어 기능이 제한됩니다">
+            공용 모드
+          </span>
+          <button type="button" @click="openHostnameModal"
+            class="inline-flex items-center justify-center w-7 h-7 rounded-lg text-slate-600 hover:text-slate-300 hover:bg-slate-800/70 transition shrink-0"
+            :title="hasCapability('hostname_control') ? '호스트 이름 및 아이콘 변경' : '기기 이름 및 아이콘 변경'"
+            :aria-label="hasCapability('hostname_control') ? '호스트 이름 및 아이콘 변경' : '기기 이름 및 아이콘 변경'">
+            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex items-center space-x-2">
+        <!-- Theme Toggle Button (System -> Light -> Dark) -->
+        <button type="button" @click="cycleTheme"
+          class="inline-flex items-center justify-center p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-purple-400 transition"
+          :title="themeTitle" :aria-label="themeTitle">
+          <i :data-lucide="themeIcon" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Power Menu Modal Trigger -->
+        <button v-if="hasCapability('power_control')" @click="openPowerMenu"
+          class="inline-flex items-center justify-center p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-red-400 transition"
+          title="전원 관리">
+          <i data-lucide="power" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs (단일 행 유지 · PC 마우스 드래그/휠 및 모바일 터치 가로 스크롤 지원) -->
+    <nav ref="navTabsRef"
+      @mousedown="onNavMouseDown"
+      @wheel="onNavWheel"
+      @dragstart.prevent
+      :class="[
+        'flex items-center gap-1 sm:gap-1.5 overflow-x-auto pb-1 mb-6 no-scrollbar select-none',
+        isNavDragging ? 'cursor-grabbing' : (isNavScrollable ? 'cursor-grab' : '')
+      ]">
+      <button v-for="tab in tabs" :key="tab.id" @click="selectTab(tab.id)"
+        :disabled="isTabDisabled(tab.id)"
+        :aria-disabled="isTabDisabled(tab.id)"
+        :title="isTabDisabled(tab.id) ? '블루투스 장치가 감지되지 않아 비활성화되었습니다' : tab.name"
+        :class="[
+          'md:flex-1 flex items-center justify-center space-x-1.5 px-2.5 py-2 rounded-xl text-xs sm:text-[13px] font-medium transition-all whitespace-nowrap shrink-0',
+          isTabDisabled(tab.id)
+            ? 'text-slate-600 opacity-40 cursor-not-allowed'
+            : (activeTab === tab.id
+              ? 'bg-purple-600 text-white shadow-lg shadow-purple-600/30'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60')
+        ]">
+        <i :data-lucide="tab.icon" class="w-3.5 h-3.5 shrink-0"></i>
+        <span>{{ tab.name }}</span>
+        <i v-if="isAdminTab(tab.id) && !adminAuthenticated" data-lucide="lock"
+          class="w-3 h-3 text-slate-400/80 shrink-0"></i>
+        <span v-if="tab.badge && tab.badge > 0"
+          class="ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-amber-500 text-slate-950">
+          {{ tab.badge }}
+        </span>
+      </button>
+    </nav>
+
+
+<!-- TAB 1: AUDIO CONTROL -->
+    <main v-show="activeTab === 'audio'" class="space-y-6">
+      <!-- Volume Card -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div class="min-w-0">
+            <div class="flex items-center space-x-2">
+              <i data-lucide="volume-2" class="w-5 h-5 text-purple-400 shrink-0"></i>
+              <h2 class="text-base font-semibold text-slate-100">마스터 볼륨 제어</h2>
+              <span v-if="audio.transport && audio.transport.active_source !== 'none'"
+                :class="[
+                  'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0',
+                  audio.transport.state === 'loading'
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                    : 'bg-purple-500/15 text-purple-300 border-purple-500/30'
+                ]">
+                <span class="w-1.5 h-1.5 rounded-full mr-1"
+                  :class="audio.transport.state === 'playing' ? 'bg-emerald-400 animate-pulse' : (audio.transport.state === 'loading' ? 'bg-amber-400 animate-ping' : 'bg-amber-400')"></span>
+                {{ audio.transport.source_label }}
+              </span>
+            </div>
+            <div v-if="audio.transport && audio.transport.state === 'loading'"
+              class="mt-1.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300 max-w-full">
+              <i data-lucide="loader" class="w-3.5 h-3.5 animate-spin shrink-0"></i>
+              <span class="truncate">{{ audio.transport.title }}</span>
+            </div>
+            <p v-else-if="audio.transport" class="text-xs text-slate-400 mt-1 truncate">
+              {{ audio.transport.title }}
+            </p>
+          </div>
+
+          <div class="flex items-center flex-wrap gap-1.5 shrink-0">
+            <!-- 통합 재생 제어 (재생 / 일시정지 / 중지) -->
+            <div class="flex items-center bg-slate-900/80 border border-slate-800 rounded-lg p-0.5">
+              <button @click="controlTransport('play')"
+                :disabled="isTransportLoading || !audio.transport || !audio.transport.can_play"
+                title="재생"
+                :class="[
+                  'px-2.5 py-1 rounded-md text-xs font-medium flex items-center space-x-1 transition',
+                  (!audio.transport || !audio.transport.can_play)
+                    ? 'text-slate-600 opacity-50 cursor-not-allowed'
+                    : 'text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300 cursor-pointer'
+                ]">
+                <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+                <span>재생</span>
+              </button>
+              <button @click="controlTransport('pause')"
+                :disabled="isTransportLoading || !audio.transport || !audio.transport.can_pause"
+                title="일시정지"
+                :class="[
+                  'px-2.5 py-1 rounded-md text-xs font-medium flex items-center space-x-1 transition',
+                  (!audio.transport || !audio.transport.can_pause)
+                    ? 'text-slate-600 opacity-50 cursor-not-allowed'
+                    : 'text-amber-300 hover:bg-amber-500/20 hover:text-amber-200 cursor-pointer'
+                ]">
+                <i data-lucide="pause" class="w-3.5 h-3.5"></i>
+                <span>일시정지</span>
+              </button>
+              <button @click="controlTransport('stop')"
+                :disabled="isTransportLoading || !audio.transport || !audio.transport.can_stop"
+                title="중지"
+                :class="[
+                  'px-2.5 py-1 rounded-md text-xs font-medium flex items-center space-x-1 transition',
+                  (!audio.transport || !audio.transport.can_stop)
+                    ? 'text-slate-600 opacity-50 cursor-not-allowed'
+                    : 'text-red-300 hover:bg-red-500/20 hover:text-red-200 cursor-pointer'
+                ]">
+                <i data-lucide="square" class="w-3.5 h-3.5"></i>
+                <span>중지</span>
+              </button>
+            </div>
+
+            <button @click="toggleMute" :class="[
+                'px-3 py-1.5 rounded-lg text-xs font-medium border flex items-center space-x-1.5 transition',
+                audio.muted 
+                  ? 'bg-red-500/10 border-red-500/30 text-red-400' 
+                  : 'bg-slate-800/80 border-slate-700/80 text-slate-300 hover:bg-slate-700'
+              ]">
+              <i :data-lucide="audio.muted ? 'volume-x' : 'volume-2'" class="w-3.5 h-3.5"></i>
+              <span>{{ audio.muted ? '음소거 됨' : '음소거' }}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center space-x-4 my-6">
+          <input type="range" min="0" max="100" v-model="audio.volume" @change="applyVolume" @input="onVolumeInput"
+            class="volume-slider flex-1" />
+          <span class="text-2xl font-bold w-16 text-right font-mono"
+            :class="audio.muted ? 'text-red-400 line-through' : 'text-purple-400'">
+            {{ audio.volume }}%
+          </span>
+        </div>
+
+        <div class="grid grid-cols-4 gap-2 pt-2">
+          <button v-for="preset in [20, 40, 60, 80]" :key="preset" @click="setPresetVolume(preset)"
+            class="py-1.5 bg-slate-800/60 hover:bg-slate-700/60 border border-slate-700/40 rounded-lg text-xs font-mono text-slate-300 transition">
+            {{ preset }}%
+          </button>
+        </div>
+      </div>
+
+      <!-- Input Source Volumes Card (입력 소스별 볼륨 제어) -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between pb-3 border-b border-slate-800/80">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="sliders" class="w-5 h-5 text-cyan-400"></i>
+            <div>
+              <h2 class="text-base font-semibold text-slate-100">입력 소스 볼륨 제어</h2>
+              <p class="text-xs text-slate-400 mt-0.5">연결된 입력 소스(AirPlay, DLNA, 블루투스, 내장 미디어 등) 음량을 개별 조절합니다.</p>
+            </div>
+          </div>
+          <button @click="fetchAudioStatus" class="inline-flex items-center justify-center p-1.5 text-slate-400 hover:text-slate-200 transition"
+            title="소스 목록 새로고침">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div v-if="audio.sources && audio.sources.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+          <div v-for="src in audio.sources" :key="src.id"
+            class="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:border-slate-700/80 transition flex flex-col justify-between space-y-3">
+
+            <!-- Source Header -->
+            <div class="flex items-center justify-between">
+              <div class="flex items-center space-x-2.5 min-w-0">
+                <div :class="[
+                  'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition',
+                  src.active 
+                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 shadow-sm shadow-cyan-950/40' 
+                    : 'bg-slate-800 text-slate-400'
+                ]">
+                  <i :data-lucide="src.icon || 'music'" class="w-4 h-4"></i>
+                </div>
+                <div class="min-w-0">
+                  <div class="flex items-center space-x-1.5">
+                    <span class="text-sm font-semibold text-slate-200 truncate">{{ src.name }}</span>
+                    <!-- Active Status Badge -->
+                    <span v-if="src.active"
+                      class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
+                      <span class="w-1 h-1 rounded-full bg-emerald-400 mr-1 animate-pulse"></span>
+                      재생 중
+                    </span>
+                    <span v-else-if="src.auto_paused"
+                      class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0"
+                      title="디지털 소스 Bitperfect 출력을 위해 자동 일시중지됨 (재생 종료 후 자동 복구)">
+                      일시 중지
+                    </span>
+                    <span v-else
+                      class="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-medium bg-slate-800/80 text-slate-500 shrink-0">
+                      대기
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Mute Button -->
+              <button @click="toggleSourceMute(src)" :title="src.muted ? '음소거 해제' : '음소거'" :class="[
+                  'px-2 py-1 rounded-lg text-xs font-medium border flex items-center space-x-1 transition shrink-0',
+                  src.muted 
+                    ? 'bg-red-500/15 border-red-500/30 text-red-400' 
+                    : 'bg-slate-800/80 border-slate-700/80 text-slate-400 hover:text-white hover:bg-slate-700'
+                ]">
+                <i :data-lucide="src.muted ? 'volume-x' : 'volume-2'" class="w-3.5 h-3.5"></i>
+                <span class="text-[11px]">{{ src.muted ? '음소거' : '음량' }}</span>
+              </button>
+            </div>
+
+            <!-- Slider & Percentage & Presets -->
+            <div class="space-y-2 pt-1">
+              <div class="flex items-center space-x-2">
+                <input type="range" min="0" max="100" v-model.number="src.volume" @input="onSourceVolumeInput(src)"
+                  @change="applySourceVolume(src)" class="volume-slider flex-1" />
+                <span class="text-sm font-bold w-10 text-right font-mono shrink-0"
+                  :class="src.muted ? 'text-red-400 line-through' : 'text-cyan-400'">
+                  {{ src.volume }}%
+                </span>
+              </div>
+
+              <!-- Bottom Row: Description + Presets -->
+              <div class="flex items-center justify-between pt-0.5">
+                <span class="text-[10px] text-slate-500 truncate mr-1">{{ src.description }}</span>
+                <div class="flex items-center space-x-1 shrink-0">
+                  <button v-for="p in [50, 80, 100]" :key="p" @click="setSourcePresetVolume(src, p)"
+                    class="px-1.5 py-0.5 bg-slate-800/80 hover:bg-slate-700 border border-slate-700/60 rounded text-[10px] font-mono text-slate-300 transition">
+                    {{ p }}%
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div v-else class="text-center py-6 text-xs text-slate-500 italic">
+          입력 소스 정보를 불러오는 중입니다...
+        </div>
+      </div>
+
+      <!-- Output Sink Selector -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="speaker" class="w-5 h-5 text-indigo-400"></i>
+            <h2 class="text-base font-semibold text-slate-100">오디오 출력 장치 (Sink)</h2>
+          </div>
+          <button @click="fetchAudioStatus" class="inline-flex items-center justify-center p-1.5 text-slate-400 hover:text-slate-200 transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="space-y-2">
+          <div v-for="sink in audio.sinks" :key="sink.id" @click="setDefaultSink(sink.id)" :class="[
+              'p-4 rounded-xl border flex items-center justify-between cursor-pointer transition',
+              sink.is_default 
+                ? 'bg-purple-950/30 border-purple-500/50 shadow-md shadow-purple-950/40' 
+                : 'bg-slate-900/50 border-slate-800/80 hover:border-slate-700'
+            ]">
+            <div class="flex items-center space-x-3">
+              <div :class="[
+                'w-8 h-8 rounded-lg flex items-center justify-center',
+                sink.is_default ? 'bg-purple-600 text-white' : 'bg-slate-800 text-slate-400'
+              ]">
+                <i data-lucide="speaker" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <div class="flex items-center space-x-2 flex-wrap gap-y-1">
+                  <p class="text-sm font-medium text-slate-200">{{ sink.description || sink.name }}</p>
+                  <span v-if="audio.mono_enabled && sink.is_default"
+                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                    Mono 경유
+                  </span>
+                </div>
+                <p class="text-xs text-slate-500 font-mono">ID: {{ sink.id }} &bull; {{ sink.name }}</p>
+              </div>
+            </div>
+            <div>
+              <span v-if="sink.is_default"
+                class="px-2.5 py-1 rounded-full text-xs font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                기본 출력
+              </span>
+              <span v-else class="text-xs text-slate-500 hover:text-slate-300">
+                선택하기
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bitperfect & Active Streams Info -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Bitperfect Rates -->
+        <div class="glass-card rounded-2xl p-5 shadow-xl">
+          <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
+            <div class="flex items-center space-x-2">
+              <i data-lucide="disc" class="w-4 h-4"
+                :class="audio.mono_enabled ? 'text-amber-400' : 'text-emerald-400'"></i>
+              <h3 class="text-sm font-semibold text-slate-200">Bitperfect 지원 클럭</h3>
+            </div>
+            <div class="flex items-center space-x-1.5 shrink-0">
+              <span v-if="audio.mono_enabled"
+                class="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-semibold shrink-0">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                <span>Bitperfect 해제 (DSP)</span>
+              </span>
+              <span v-if="audio.current_format || audio.current_bit_depth"
+                class="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[11px] font-mono font-semibold shrink-0">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span>{{ audio.current_format || (audio.current_bit_depth + '-bit') }}</span>
+              </span>
+              <span v-else-if="!audio.current_sample_rate"
+                class="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-800/80 border border-slate-700/80 text-slate-400 text-[11px] shrink-0">
+                대기 중
+              </span>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <span v-for="rate in audio.bitperfect_rates" :key="rate" :class="[
+                'inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border text-xs font-mono transition',
+                audio.current_sample_rate === rate
+                  ? 'bg-emerald-500/25 text-emerald-200 border-emerald-400 shadow-md shadow-emerald-500/20 font-bold ring-1 ring-emerald-400/50'
+                  : (audio.current_sample_rate
+                      ? 'bg-slate-900/70 text-slate-500 border-slate-800'
+                      : 'bg-emerald-500/10 text-emerald-400/80 border-emerald-500/20')
+              ]">
+              <span v-if="audio.current_sample_rate === rate"
+                class="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse"></span>
+              <span>{{ formatSampleRate(rate) }}</span>
+            </span>
+          </div>
+          <p v-if="audio.mono_enabled" class="text-[11px] text-amber-300/90 mt-2">
+            모노 다운믹스 DSP가 활성화되어 Bitperfect 원음 출력이 일시 해제되었습니다. Mono를 끄면 원음 출력으로 복귀합니다.
+          </p>
+          <p v-else class="text-[11px] text-slate-400 mt-2">
+            WirePlumber에서 리샘플링 비활성화(resample.disable)가 적용되어 원음 그대로 출력됩니다.
+          </p>
+        </div>
+
+        <!-- Active Streams -->
+        <div class="glass-card rounded-2xl p-5 shadow-xl">
+          <div class="flex items-center space-x-2 mb-3">
+            <i data-lucide="radio" class="w-4 h-4 text-cyan-400"></i>
+            <h3 class="text-sm font-semibold text-slate-200">현재 오디오 스트림</h3>
+          </div>
+          <div v-if="audio.active_streams && audio.active_streams.length > 0" class="space-y-1.5">
+            <div v-for="stream in audio.active_streams" :key="stream.id"
+              class="px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 text-xs flex items-center justify-between gap-2">
+              <div class="flex items-center space-x-2 min-w-0">
+                <span class="w-1.5 h-1.5 rounded-full shrink-0"
+                  :class="stream.corked ? 'bg-amber-400' : 'bg-cyan-400 animate-ping'"></span>
+                <span class="font-medium text-cyan-300 truncate">{{ stream.name }}</span>
+              </div>
+              <span v-if="stream.format_label || stream.sample_rate"
+                class="px-2 py-0.5 rounded bg-slate-800/90 border border-slate-700/80 text-[11px] font-mono text-slate-300 shrink-0">
+                {{ [stream.format_label, formatSampleRate(stream.sample_rate)].filter(Boolean).join(' · ') }}
+              </span>
+            </div>
+          </div>
+          <p v-else class="text-xs text-slate-500 italic py-2">현재 재생 중인 오디오 스트림이 없습니다.</p>
+        </div>
+      </div>
+    </main>
+
+<!-- TAB: YOUTUBE MUSIC -->
+    <main v-show="activeTab === 'youtube'" class="space-y-6">
+      <!-- Loading Banner during yt-dlp stream extraction -->
+      <div v-if="isPlayLoading"
+        class="glass-card rounded-2xl p-4 border border-red-500/40 bg-red-950/30 flex items-center space-x-3 text-red-300 shadow-xl shadow-red-900/10">
+        <div class="w-8 h-8 rounded-xl bg-red-500/20 border border-red-500/30 flex items-center justify-center shrink-0">
+          <i data-lucide="loader-2" class="w-4 h-4 text-red-400 animate-spin"></i>
+        </div>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-semibold text-white flex items-center space-x-2">
+            <span>유튜브 오디오 스트림 추출 중...</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-red-500/20 text-red-400">잠시만 기다려주세요</span>
+          </p>
+          <p class="text-[11px] text-slate-400 mt-0.5">고음질 오디오 스트림 주소를 추출하고 있습니다 (약 3~5초 소요). 중복 재생 방지를 위해 잠시 대기합니다.</p>
+        </div>
+      </div>
+
+      <!-- 1. Now Playing Player Hero Card -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl relative overflow-hidden">
+        <!-- Ambient Glow Blur -->
+        <div v-if="youtubeStatus && youtubeStatus.is_playing"
+          class="absolute -right-24 -top-24 w-72 h-72 bg-red-600/15 rounded-full blur-3xl pointer-events-none"></div>
+
+        <!-- When Playing or Paused -->
+        <div v-if="youtubeStatus && youtubeStatus.is_playing && youtubeStatus.track" class="space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-start space-x-4 min-w-0">
+              <!-- Thumbnail Art -->
+              <div class="relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden bg-slate-900 border border-slate-700/80 shadow-lg shrink-0 group">
+                <img :src="youtubeStatus.track.thumbnail" :alt="youtubeStatus.track.title"
+                  class="w-full h-full object-cover" />
+                <div v-if="youtubeStatus.is_paused"
+                  class="absolute inset-0 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center">
+                  <i data-lucide="pause" class="w-8 h-8 text-amber-400"></i>
+                </div>
+              </div>
+
+              <!-- Track Details -->
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center space-x-2 mb-1.5 flex-wrap gap-y-1">
+                  <span v-if="!youtubeStatus.is_paused"
+                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-500/15 text-red-400 border border-red-500/30">
+                    <span class="w-1.5 h-1.5 rounded-full bg-red-400 mr-1.5 animate-ping"></span>
+                    재생 중 (YouTube)
+                  </span>
+                  <span v-else
+                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                    일시 정지됨
+                  </span>
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-800 text-slate-300 border border-slate-700/60 truncate max-w-[150px]">
+                    {{ youtubeStatus.track.uploader }}
+                  </span>
+                </div>
+
+                <h2 class="text-base sm:text-lg font-bold text-white line-clamp-2 leading-snug">
+                  {{ youtubeStatus.track.title }}
+                </h2>
+                <p class="text-xs text-slate-400 mt-1 flex items-center space-x-2">
+                  <span>{{ youtubeStatus.track.uploader }}</span>
+                  <span>·</span>
+                  <span>오디오 전용 고음질 스트리밍</span>
+                </p>
+              </div>
+            </div>
+
+            <!-- Header Quick Action Buttons -->
+            <div class="flex items-center space-x-2 self-end sm:self-center shrink-0">
+              <button @click="toggleYouTubeFavorite(youtubeStatus.track)"
+                :class="[
+                  'inline-flex items-center justify-center p-2.5 rounded-xl border transition shadow-sm',
+                  isTrackFavorite(youtubeStatus.track.id)
+                    ? 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-amber-400'
+                ]"
+                title="즐겨찾기">
+                <i data-lucide="star" class="w-4 h-4" :class="{'fill-current': isTrackFavorite(youtubeStatus.track.id)}"></i>
+              </button>
+              <a :href="youtubeStatus.track.url" target="_blank" rel="noopener noreferrer"
+                class="inline-flex items-center justify-center p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-red-400 transition"
+                title="YouTube에서 열기">
+                <i data-lucide="external-link" class="w-4 h-4"></i>
+              </a>
+            </div>
+          </div>
+
+          <!-- Progress Bar & Seek Slider -->
+          <div class="space-y-1.5 pt-2">
+            <div class="flex items-center justify-between text-[11px] font-mono text-slate-400">
+              <span>{{ formatSeconds(youtubeStatus.position) }}</span>
+              <span>{{ formatSeconds(youtubeStatus.duration) }}</span>
+            </div>
+            <input type="range" min="0" :max="youtubeStatus.duration || 100" step="1"
+              v-model.number="youtubeStatus.position"
+              @input="onYouTubeSeekInput"
+              @change="applyYouTubeSeek"
+              class="volume-slider w-full cursor-pointer" />
+          </div>
+
+          <!-- Controls: Play/Pause, Stop, and Volume -->
+          <div class="pt-3 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-center space-x-3">
+              <!-- Play / Pause -->
+              <button @click="toggleYouTubePause"
+                class="flex items-center space-x-2 px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-sm font-semibold transition shadow-lg shadow-red-600/25">
+                <i :data-lucide="youtubeStatus.is_paused ? 'play' : 'pause'" class="w-4 h-4 fill-current"></i>
+                <span>{{ youtubeStatus.is_paused ? '계속 재생' : '일시 정지' }}</span>
+              </button>
+
+              <!-- Stop -->
+              <button @click="stopYouTube"
+                class="flex items-center space-x-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-medium transition">
+                <i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>
+                <span>정지</span>
+              </button>
+            </div>
+
+            <!-- YouTube Local Volume -->
+            <div class="flex items-center space-x-3 sm:max-w-xs w-full">
+              <i data-lucide="volume-2" class="w-4 h-4 text-red-400 shrink-0"></i>
+              <span class="text-xs text-slate-400 whitespace-nowrap">유튜브 볼륨</span>
+              <input type="range" min="0" max="100" v-model="youtubeStatus.volume"
+                @change="applyYouTubeVolume" @input="onYouTubeVolumeInput"
+                class="volume-slider flex-1" />
+              <span class="text-xs font-mono font-bold text-red-300 w-10 text-right">{{ youtubeStatus.volume }}%</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Idle State Card -->
+        <div v-else class="text-center py-6 sm:py-8 space-y-3">
+          <div class="w-16 h-16 rounded-3xl bg-red-600/10 border border-red-500/20 text-red-400 flex items-center justify-center mx-auto shadow-inner">
+            <i data-lucide="play-square" class="w-8 h-8"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-slate-100">유튜브 음악 스트리밍</h3>
+            <p class="text-xs text-slate-400 max-w-md mx-auto mt-1 leading-relaxed">
+              유튜브 링크를 붙여넣거나 좋아하는 노래/아티스트를 검색하세요. 화면 없이 고음질 오디오만 음악 서버 스피커로 재생됩니다.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Smart Search & Direct Link Input Bar -->
+      <div class="glass-card rounded-2xl p-5 shadow-xl space-y-3">
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <div class="relative flex-1">
+            <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+              <i data-lucide="search" class="w-4 h-4"></i>
+            </div>
+            <input type="text" v-model="youtubeSearchQuery" @keyup.enter="searchYouTube()"
+              placeholder="유튜브 링크 붙여넣기 (https://...) 또는 노래 제목 / 아티스트 검색..."
+              class="w-full pl-10 pr-10 py-3 rounded-xl bg-slate-900 border border-slate-700/80 text-slate-100 text-sm focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500 placeholder-slate-500 transition shadow-inner" />
+            <button v-if="youtubeSearchQuery" @click="youtubeSearchQuery = ''; youtubeSearchResults = []"
+              class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-200">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div class="flex items-center space-x-2">
+            <!-- Search Button -->
+            <button @click="searchYouTube()" :disabled="isSearchingYoutube || !youtubeSearchQuery.trim()"
+              class="flex-1 sm:flex-none flex items-center justify-center space-x-2 px-5 py-3 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white text-xs font-semibold transition shadow-md shadow-red-600/20">
+              <i v-if="isSearchingYoutube" data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
+              <template v-else>
+                <i data-lucide="search" class="w-4 h-4"></i>
+                <span>검색</span>
+              </template>
+            </button>
+
+            <!-- Direct Play Button (For links or direct top-play) -->
+            <button @click="playYouTubeTrack(youtubeSearchQuery)" :disabled="isPlayLoading || !youtubeSearchQuery.trim()"
+              class="flex-1 sm:flex-none flex items-center justify-center space-x-2 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 disabled:cursor-not-allowed text-slate-200 text-xs font-semibold transition border border-slate-700/80"
+              title="링크 즉시 재생">
+              <i v-if="isPlayLoading && (youtubeLoadingId === youtubeSearchQuery || youtubeLoadingId === 'play')" data-lucide="loader-2" class="w-4 h-4 animate-spin text-red-400"></i>
+              <template v-else>
+                <i data-lucide="play" class="w-3.5 h-3.5 fill-current text-red-400"></i>
+                <span>{{ isPlayLoading ? '로딩 중...' : '즉시 재생' }}</span>
+              </template>
+            </button>
+          </div>
+        </div>
+
+        <!-- Engine Version Status & Update Badge -->
+        <div class="flex items-center justify-between text-[11px] text-slate-400 pt-1 border-t border-slate-800/60">
+          <div class="flex items-center space-x-1.5">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            <span>스트리밍 엔진:</span>
+            <span class="font-mono text-slate-300 font-medium">yt-dlp v{{ youtubeStatus.engine_version || '2026.10' }}</span>
+          </div>
+          <button @click="updateYouTubeEngine" :disabled="isUpdatingEngine"
+            class="flex items-center space-x-1 text-slate-400 hover:text-red-400 transition disabled:opacity-50">
+            <i data-lucide="refresh-cw" class="w-3 h-3" :class="{'animate-spin': isUpdatingEngine}"></i>
+            <span>{{ isUpdatingEngine ? '엔진 업데이트 중...' : '엔진 최신 업데이트' }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 3. Subtab Navigation: 검색 결과 / 최근 재생 / 즐겨찾기 -->
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <div class="flex items-center space-x-2">
+          <button v-if="youtubeSearchResults && youtubeSearchResults.length > 0"
+            @click="youtubeActiveSubtab = 'search'" :class="[
+              'px-3.5 py-1.5 rounded-xl text-xs font-semibold transition',
+              youtubeActiveSubtab === 'search'
+                ? 'bg-red-600 text-white shadow-md shadow-red-600/20'
+                : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
+            ]">
+            검색 결과 ({{ youtubeSearchResults.length }})
+          </button>
+          <button @click="youtubeActiveSubtab = 'recent'" :class="[
+              'px-3.5 py-1.5 rounded-xl text-xs font-semibold transition',
+              youtubeActiveSubtab === 'recent'
+                ? 'bg-red-600 text-white shadow-md shadow-red-600/20'
+                : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
+            ]">
+            최근 재생 ({{ (youtubeHistory && youtubeHistory.recent ? youtubeHistory.recent.length : 0) }})
+          </button>
+          <button @click="youtubeActiveSubtab = 'favorites'" :class="[
+              'px-3.5 py-1.5 rounded-xl text-xs font-semibold transition',
+              youtubeActiveSubtab === 'favorites'
+                ? 'bg-red-600 text-white shadow-md shadow-red-600/20'
+                : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
+            ]">
+            즐겨찾기 ({{ (youtubeHistory && youtubeHistory.favorites ? youtubeHistory.favorites.length : 0) }})
+          </button>
+        </div>
+
+        <button v-if="youtubeActiveSubtab === 'recent' && youtubeHistory && youtubeHistory.recent && youtubeHistory.recent.length > 0"
+          @click="clearYouTubeHistory"
+          class="text-[11px] text-slate-500 hover:text-red-400 transition flex items-center space-x-1">
+          <i data-lucide="trash-2" class="w-3 h-3"></i>
+          <span>기록 지우기</span>
+        </button>
+      </div>
+
+      <!-- 4. SUBTAB CONTENT: SEARCH RESULTS -->
+      <div v-show="youtubeActiveSubtab === 'search'" class="space-y-3">
+        <div v-if="isSearchingYoutube" class="py-12 text-center text-slate-400 text-xs flex flex-col items-center justify-center space-y-2">
+          <i data-lucide="loader-2" class="w-6 h-6 animate-spin text-red-500"></i>
+          <span>유튜브에서 검색 결과를 가져오는 중입니다...</span>
+        </div>
+
+        <div v-else-if="youtubeSearchResults && youtubeSearchResults.length > 0"
+          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <div v-for="res in youtubeSearchResults" :key="res.id"
+            :class="[
+              'glass-card rounded-2xl p-3.5 flex flex-col justify-between transition-all group',
+              youtubeStatus && youtubeStatus.is_playing && youtubeStatus.track && youtubeStatus.track.id === res.id
+                ? 'border-red-500/60 ring-2 ring-red-500/30 bg-red-950/20 shadow-lg shadow-red-500/10'
+                : 'glass-card-hover'
+            ]">
+            <div class="space-y-3">
+              <!-- Thumbnail with duration pill -->
+              <div class="relative w-full aspect-video rounded-xl overflow-hidden bg-slate-900 border border-slate-800">
+                <img :src="res.thumbnail" :alt="res.title" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+                <span class="absolute bottom-2 right-2 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-950/80 text-white backdrop-blur-sm">
+                  {{ res.duration_string || '00:00' }}
+                </span>
+              </div>
+
+              <!-- Title & Uploader -->
+              <div>
+                <h4 class="text-xs font-bold text-slate-100 line-clamp-2 group-hover:text-red-400 transition leading-snug">
+                  {{ res.title }}
+                </h4>
+                <p class="text-[11px] text-slate-400 mt-1 truncate">
+                  {{ res.uploader }}
+                </p>
+              </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="pt-3 border-t border-slate-800/80 mt-3 flex items-center justify-between">
+              <button @click="toggleYouTubeFavorite(res)"
+                :class="[
+                  'inline-flex items-center justify-center p-1.5 rounded-lg border transition',
+                  isTrackFavorite(res.id)
+                    ? 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                    : 'bg-slate-900 text-slate-500 hover:text-amber-400 border-slate-800'
+                ]"
+                title="즐겨찾기">
+                <i data-lucide="star" class="w-3.5 h-3.5" :class="{'fill-current': isTrackFavorite(res.id)}"></i>
+              </button>
+
+              <button @click="playYouTubeTrack(res)" :disabled="isPlayLoading"
+                :class="[
+                  'flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed',
+                  youtubeStatus && youtubeStatus.is_playing && youtubeStatus.track && youtubeStatus.track.id === res.id
+                    ? 'bg-red-600 text-white shadow-red-600/30'
+                    : 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/20'
+                ]">
+                <i v-if="youtubeLoadingId === res.id" data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>
+                <template v-else>
+                  <i :data-lucide="youtubeStatus && youtubeStatus.is_playing && youtubeStatus.track && youtubeStatus.track.id === res.id ? 'volume-2' : 'play'"
+                    class="w-3.5 h-3.5 fill-current"></i>
+                  <span>{{ youtubeStatus && youtubeStatus.is_playing && youtubeStatus.track && youtubeStatus.track.id === res.id ? '재생 중' : '듣기' }}</span>
+                </template>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div v-else class="text-center py-10 text-slate-500 text-xs border border-dashed border-slate-800 rounded-xl">
+          검색어를 입력하고 [검색]을 누르시면 유튜브 추천 검색 결과가 표시됩니다.
+        </div>
+      </div>
+
+      <!-- 5. SUBTAB CONTENT: RECENT TRACKS -->
+      <div v-show="youtubeActiveSubtab === 'recent'" class="space-y-3">
+        <div v-if="youtubeHistory && youtubeHistory.recent && youtubeHistory.recent.length > 0"
+          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <div v-for="item in youtubeHistory.recent" :key="item.id"
+            :class="[
+              'glass-card rounded-2xl p-3 flex items-center justify-between space-x-3 transition group',
+              youtubeStatus && youtubeStatus.is_playing && youtubeStatus.track && youtubeStatus.track.id === item.id
+                ? 'border-red-500/60 ring-2 ring-red-500/30 bg-red-950/20'
+                : 'glass-card-hover'
+            ]">
+            <div class="flex items-center space-x-3 min-w-0 flex-1">
+              <div class="relative w-12 h-12 rounded-xl overflow-hidden bg-slate-900 shrink-0">
+                <img :src="item.thumbnail" :alt="item.title" class="w-full h-full object-cover" />
+              </div>
+              <div class="min-w-0 flex-1">
+                <h4 class="text-xs font-bold text-slate-100 truncate group-hover:text-red-400 transition">
+                  {{ item.title }}
+                </h4>
+                <p class="text-[11px] text-slate-400 truncate mt-0.5">
+                  {{ item.uploader }} · <span class="font-mono">{{ item.duration_string }}</span>
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-center space-x-1.5 shrink-0">
+              <button @click="toggleYouTubeFavorite(item)"
+                :class="[
+                  'inline-flex items-center justify-center p-1.5 rounded-lg border transition',
+                  isTrackFavorite(item.id)
+                    ? 'bg-amber-500/20 text-amber-400 border-amber-500/40'
+                    : 'bg-slate-900 text-slate-500 hover:text-amber-400 border-slate-800'
+                ]">
+                <i data-lucide="star" class="w-3.5 h-3.5" :class="{'fill-current': isTrackFavorite(item.id)}"></i>
+              </button>
+              <button @click="playYouTubeTrack(item)" :disabled="isPlayLoading"
+                class="inline-flex items-center justify-center p-2 rounded-xl bg-red-600 hover:bg-red-500 text-white transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                <i v-if="youtubeLoadingId === item.id" data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>
+                <i v-else data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div v-else class="text-center py-10 text-slate-500 text-xs border border-dashed border-slate-800 rounded-xl">
+          아직 재생한 유튜브 음악 기록이 없습니다. 위 검색창에서 원하는 곡을 검색해 보세요!
+        </div>
+      </div>
+
+      <!-- 6. SUBTAB CONTENT: FAVORITES -->
+      <div v-show="youtubeActiveSubtab === 'favorites'" class="space-y-3">
+        <div v-if="youtubeHistory && youtubeHistory.favorites && youtubeHistory.favorites.length > 0"
+          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          <div v-for="item in youtubeHistory.favorites" :key="item.id"
+            :class="[
+              'glass-card rounded-2xl p-3 flex items-center justify-between space-x-3 transition group',
+              youtubeStatus && youtubeStatus.is_playing && youtubeStatus.track && youtubeStatus.track.id === item.id
+                ? 'border-amber-500/60 ring-2 ring-amber-500/30 bg-amber-950/20'
+                : 'glass-card-hover'
+            ]">
+            <div class="flex items-center space-x-3 min-w-0 flex-1">
+              <div class="relative w-12 h-12 rounded-xl overflow-hidden bg-slate-900 shrink-0">
+                <img :src="item.thumbnail" :alt="item.title" class="w-full h-full object-cover" />
+              </div>
+              <div class="min-w-0 flex-1">
+                <h4 class="text-xs font-bold text-slate-100 truncate group-hover:text-amber-400 transition">
+                  {{ item.title }}
+                </h4>
+                <p class="text-[11px] text-slate-400 truncate mt-0.5">
+                  {{ item.uploader }} · <span class="font-mono">{{ item.duration_string }}</span>
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-center space-x-1.5 shrink-0">
+              <button @click="toggleYouTubeFavorite(item)"
+                class="inline-flex items-center justify-center p-1.5 rounded-lg border bg-amber-500/20 text-amber-400 border-amber-500/40 hover:bg-amber-500/30 transition"
+                title="즐겨찾기 해제">
+                <i data-lucide="star" class="w-3.5 h-3.5 fill-current"></i>
+              </button>
+              <button @click="playYouTubeTrack(item)" :disabled="isPlayLoading"
+                class="inline-flex items-center justify-center p-2 rounded-xl bg-red-600 hover:bg-red-500 text-white transition shadow-sm disabled:opacity-50 disabled:cursor-not-allowed">
+                <i v-if="youtubeLoadingId === item.id" data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>
+                <i v-else data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+        <div v-else class="text-center py-10 text-slate-500 text-xs border border-dashed border-slate-800 rounded-xl">
+          즐겨찾기에 등록된 곡이 없습니다. 마음에 드는 곡의 별(★) 아이콘을 눌러 추가하세요.
+        </div>
+      </div>
+
+      <!-- Feature Guide Note -->
+      <div class="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-400 flex items-start space-x-3">
+        <i data-lucide="info" class="w-4 h-4 text-red-400 mt-0.5 shrink-0"></i>
+        <div class="space-y-1">
+          <p class="text-slate-300 font-medium">안내 사항</p>
+          <p>
+            유튜브 일반 영상, Shorts, YouTube Music 링크를 모두 지원하며, 영상 디코딩 없이 <span class="text-red-300 font-medium">고음질 오디오 스트림만 추출</span>하여 재생합니다.
+          </p>
+          <p class="text-slate-400">
+            유튜브 정책 변경으로 재생이 원활하지 않을 경우, 상단의 <span class="text-slate-200 font-medium">[엔진 최신 업데이트]</span> 버튼을 누르면 자동으로 최신 `yt-dlp` 엔진으로 갱신됩니다.
+          </p>
+        </div>
+      </div>
+    </main>
+
+<!-- TAB: INTERNET RADIO -->
+    <main v-show="activeTab === 'radio'" class="space-y-6">
+      <!-- Now Playing / Player Banner Card -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl relative overflow-hidden">
+        <!-- Ambient Glow when playing -->
+        <div v-if="radioStatus && radioStatus.is_playing"
+          class="absolute -right-20 -top-20 w-64 h-64 bg-purple-600/15 rounded-full blur-3xl pointer-events-none"></div>
+
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <!-- Station & Status Info -->
+          <div class="flex items-start sm:items-center space-x-4">
+            <div :class="[
+                'w-14 h-14 rounded-2xl flex items-center justify-center transition-all shadow-md shrink-0',
+                radioStatus && radioStatus.is_playing 
+                  ? 'bg-gradient-to-tr from-purple-600 to-indigo-500 text-white shadow-purple-500/25 ring-2 ring-purple-400/30' 
+                  : 'bg-slate-900 border border-slate-800 text-slate-500'
+              ]">
+              <i data-lucide="radio" class="w-7 h-7" :class="{'animate-pulse': radioStatus && radioStatus.is_playing}"></i>
+            </div>
+            <div>
+              <div class="flex items-center space-x-2">
+                <span v-if="radioStatus && radioStatus.is_playing"
+                  class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5 animate-ping"></span>
+                  ON AIR · 실시간 방송 중
+                </span>
+                <span v-else
+                  class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700/60">
+                  대기 중
+                </span>
+              </div>
+              <h2 class="text-lg md:text-xl font-bold text-white mt-1">
+                {{ (radioStatus && radioStatus.is_playing) ? radioStatus.current_channel_name : '재생 중인 라디오가 없습니다' }}
+              </h2>
+              <p class="text-xs text-slate-400 mt-0.5">
+                {{ (radioStatus && radioStatus.is_playing) 
+                    ? (currentPlayingChannel ? currentPlayingChannel.description : '음악 서버 스피커로 실시간 송출 중') 
+                    : '아래 채널 목록에서 원하는 라디오 방송을 선택하세요.' }}
+              </p>
+            </div>
+          </div>
+
+          <!-- Player Controls: Stop Button & Refresh -->
+          <div class="flex items-center space-x-3 self-end md:self-center">
+            <button v-if="radioStatus && radioStatus.is_playing" @click="stopRadioChannel" :disabled="radioActionLoadingId === 'stop'"
+              class="flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-red-600/90 hover:bg-red-500 disabled:opacity-50 text-white text-sm font-semibold transition shadow-lg shadow-red-600/20">
+              <i v-if="radioActionLoadingId === 'stop'" data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
+              <i v-else data-lucide="square" class="w-4 h-4 fill-current"></i>
+              <span>방송 중지</span>
+            </button>
+            <button @click="fetchRadioStatus"
+              class="inline-flex items-center justify-center p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white transition"
+              title="라디오 상태 새로고침">
+              <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Volume Control Slider inside Now Playing (when active) -->
+        <div v-if="radioStatus && radioStatus.is_playing" class="mt-5 pt-4 border-t border-slate-800/80 flex items-center space-x-3">
+          <i data-lucide="volume-2" class="w-4 h-4 text-purple-400"></i>
+          <span class="text-xs text-slate-400 whitespace-nowrap">라디오 자체 볼륨</span>
+          <input type="range" min="0" max="100" v-model="radioStatus.volume" @change="applyRadioVolume" @input="onRadioVolumeInput"
+            class="volume-slider flex-1" />
+          <span class="text-xs font-mono font-bold text-purple-300 w-10 text-right">{{ radioStatus.volume }}%</span>
+        </div>
+      </div>
+
+      <!-- Broadcaster Category Filter & Channel Count -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center space-x-1.5 overflow-x-auto pb-1 scrollbar-none">
+          <button v-for="cat in ['ALL', 'KBS', 'MBC', 'SBS', 'CBS', '기타']" :key="cat"
+            @click="radioCategoryFilter = cat" :class="[
+              'px-3.5 py-1.5 rounded-xl text-xs font-medium transition-all whitespace-nowrap',
+              radioCategoryFilter === cat
+                ? 'bg-purple-600 text-white shadow-md shadow-purple-600/25'
+                : 'bg-slate-900/80 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-800/70'
+            ]">
+            {{ cat === 'ALL' ? '전체 방송 (' + ((radioChannels && radioChannels.length) || 0) + ')' : cat }}
+          </button>
+        </div>
+        <p class="text-xs text-slate-400">
+          총 <span class="text-purple-400 font-semibold">{{ ((filteredRadioChannels && filteredRadioChannels.length) || 0) }}</span>개 채널 실시간 청취 가능
+        </p>
+      </div>
+
+      <!-- Channels Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        <div v-for="channel in (filteredRadioChannels || [])" :key="channel.id"
+          :class="[
+            'glass-card rounded-2xl p-4 transition-all relative flex flex-col justify-between group',
+            radioStatus && radioStatus.is_playing && radioStatus.current_channel_id === channel.id
+              ? 'border-purple-500/60 ring-2 ring-purple-500/30 bg-purple-950/20 shadow-lg shadow-purple-500/10'
+              : 'glass-card-hover'
+          ]">
+          
+          <div>
+            <!-- Card Header: Broadcaster badge -->
+            <div class="flex items-center justify-between mb-3">
+              <span :class="['px-2 py-0.5 rounded-md text-[11px] font-bold border', channel.logo_bg]">
+                {{ channel.broadcaster }}
+              </span>
+            </div>
+
+            <!-- Card Body: Icon & Info -->
+            <div class="flex items-start space-x-3 mb-3">
+              <div :class="[
+                  'w-10 h-10 rounded-xl flex items-center justify-center border transition-all shrink-0',
+                  radioStatus && radioStatus.is_playing && radioStatus.current_channel_id === channel.id
+                    ? 'bg-purple-600 text-white border-purple-400 shadow-md shadow-purple-500/20'
+                    : 'bg-slate-900/90 text-slate-300 border-slate-800 group-hover:border-slate-700'
+                ]">
+                <i :data-lucide="channel.icon || 'radio'" class="w-5 h-5"></i>
+              </div>
+              <div class="min-w-0 flex-1">
+                <h3 class="text-sm font-bold text-white truncate group-hover:text-purple-300 transition-colors">
+                  {{ channel.name }}
+                </h3>
+                <p class="text-xs text-slate-400 line-clamp-1 mt-0.5">
+                  {{ channel.description }}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card Footer: Play / Stop Action Button -->
+          <div class="pt-3 border-t border-slate-800/80 flex items-center justify-between">
+            <span class="text-[11px] font-medium text-slate-400">
+              {{ channel.category }}
+            </span>
+
+            <button @click="toggleRadioChannel(channel)" :disabled="radioActionLoadingId !== null"
+              :class="[
+                'flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all shadow-sm',
+                radioStatus && radioStatus.is_playing && radioStatus.current_channel_id === channel.id
+                  ? 'bg-red-600 hover:bg-red-500 text-white shadow-red-600/20'
+                  : 'bg-purple-600 hover:bg-purple-500 text-white shadow-purple-600/20'
+              ]">
+              <i v-if="radioActionLoadingId === channel.id" data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>
+              <template v-else>
+                <i :data-lucide="radioStatus && radioStatus.is_playing && radioStatus.current_channel_id === channel.id ? 'square' : 'play'"
+                  class="w-3.5 h-3.5 fill-current"></i>
+                <span>{{ radioStatus && radioStatus.is_playing && radioStatus.current_channel_id === channel.id ? '정지' : '듣기' }}</span>
+              </template>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Feature Note / Explanation Footer -->
+      <div class="p-4 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-400 flex items-start space-x-3">
+        <i data-lucide="info" class="w-4 h-4 text-purple-400 mt-0.5 shrink-0"></i>
+        <div class="space-y-1">
+          <p class="text-slate-300 font-medium">안내 사항</p>
+          <p>
+            방송사(KBS, MBC, SBS 등)의 실시간 인증 토큰 및 스트리밍 주소를 매 재생 시마다 공식 API를 통해 자동으로 갱신하므로 주소 변경에도 안전하게 동작합니다.
+          </p>
+          <p class="text-slate-400">
+            소리는 스마트폰/PC 웹브라우저가 아닌 <span class="text-purple-300 font-medium">음악 서버 스피커</span>에서 재생되며, 마스터 볼륨 및 오디오 제어 탭과 연동됩니다.
+          </p>
+        </div>
+      </div>
+    </main>
+
+<!-- TAB 2: BLUETOOTH MANAGER -->
+    <main v-show="activeTab === 'bluetooth'" class="space-y-6">
+      <div class="glass-card rounded-2xl p-6 shadow-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div>
+            <h2 class="text-base font-semibold text-slate-100 flex items-center space-x-2">
+              <i data-lucide="bluetooth" class="w-5 h-5 text-blue-400"></i>
+              <span>블루투스 리시버 ({{ bluetooth.name || 'MusicBox' }})</span>
+            </h2>
+            <p class="text-xs text-slate-400 mt-1">스마트폰이나 태블릿에서 음악을 재생하려면 페어링 모드를 켜세요.</p>
+          </div>
+
+          <div class="flex items-center space-x-3">
+            <span class="text-xs font-medium text-slate-300">페어링 검색 허용</span>
+            <button @click="toggleBluetoothDiscoverable" :class="[
+                'w-12 h-6 flex items-center rounded-full p-1 transition duration-300 ease-in-out cursor-pointer',
+                bluetooth.discoverable ? 'bg-blue-600 justify-end' : 'bg-slate-700 justify-start'
+              ]">
+              <div class="w-4 h-4 rounded-full bg-white shadow-md transform"></div>
+            </button>
+          </div>
+        </div>
+
+        <div class="mt-6">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-semibold text-slate-200">등록/페어링된 기기 목록</h3>
+            <div class="flex items-center space-x-2">
+              <button @click="scanBluetoothDevices" :disabled="isScanning"
+                class="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 disabled:opacity-60 text-white text-xs font-medium transition shadow-sm">
+                <i v-if="!isScanning" data-lucide="search" class="w-3.5 h-3.5"></i>
+                <i v-else data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>
+                <span>{{ isScanning ? '기기 검색 중...' : '주변 기기 검색' }}</span>
+              </button>
+              <button @click="fetchBluetoothStatus"
+                class="inline-flex items-center justify-center p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white transition" title="목록 새로고침">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- 주변 기기 검색 결과 영역 -->
+          <div v-if="isScanning || hasScanned"
+            class="mb-6 p-4 rounded-xl bg-blue-950/20 border border-blue-500/30 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center space-x-2">
+                <i data-lucide="radar" class="w-4 h-4 text-blue-400 animate-pulse"></i>
+                <h4 class="text-xs font-semibold text-blue-300">주변 기기 검색 결과 (새로운 기기)</h4>
+              </div>
+              <button v-if="!isScanning" @click="hasScanned = false; scannedDevices = []"
+                class="text-slate-400 hover:text-slate-200 text-xs">
+                닫기
+              </button>
+            </div>
+
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              💡 스마트폰이나 태블릿의 <span class="text-blue-300 font-medium">‘설정 > Bluetooth’ 화면</span>을 켜두시면 시스템이 감지할 수 있습니다.
+            </p>
+
+            <!-- 검색 진행 중 안내 -->
+            <div v-if="isScanning" class="flex items-center justify-center space-x-2 py-6 text-xs text-blue-400">
+              <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
+              <span>주변 블루투스 신호를 수집하고 있습니다... (약 7초 소요)</span>
+            </div>
+
+            <!-- 검색된 기기 목록 -->
+            <div v-else-if="scannedDevices.length > 0" class="space-y-2">
+              <div v-for="dev in scannedDevices" :key="dev.mac"
+                class="p-3 rounded-lg bg-slate-900/80 border border-slate-800 flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                  <div class="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center">
+                    <i data-lucide="smartphone" class="w-4 h-4"></i>
+                  </div>
+                  <div>
+                    <p class="text-sm font-medium text-slate-200">{{ dev.name }}</p>
+                    <p class="text-[11px] text-slate-500 font-mono">{{ dev.mac }}</p>
+                  </div>
+                </div>
+
+                <button @click="pairAndConnectDevice(dev.mac)" :disabled="isPairingMac === dev.mac"
+                  class="flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-800 text-white text-xs font-medium transition shadow-sm">
+                  <i v-if="isPairingMac === dev.mac" data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>
+                  <span>{{ isPairingMac === dev.mac ? '페어링 요청 중...' : '페어링 & 연결' }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 검색 결과 없음 -->
+            <div v-else class="text-center py-4 text-xs text-slate-400">
+              주변에서 새로운 블루투스 기기를 찾지 못했습니다. 기기의 블루투스 설정 화면을 켠 후 다시 검색해 보세요.
+            </div>
+          </div>
+
+          <div v-if="bluetooth.devices && bluetooth.devices.length > 0" class="space-y-3">
+            <div v-for="dev in bluetooth.devices" :key="dev.mac"
+              class="p-4 rounded-xl bg-slate-900/60 border border-slate-800 flex items-center justify-between">
+              <div class="flex items-center space-x-3">
+                <div
+                  class="w-9 h-9 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
+                  <i data-lucide="smartphone" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <div class="flex items-center space-x-2">
+                    <p class="text-sm font-medium text-slate-200">{{ dev.name }}</p>
+                    <span v-if="dev.connected"
+                      class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                      연결됨
+                    </span>
+                  </div>
+                  <p class="text-xs text-slate-500 font-mono">{{ dev.mac }}</p>
+                </div>
+              </div>
+
+              <div class="flex items-center space-x-2">
+                <button v-if="!dev.connected" @click="connectBluetoothDevice(dev.mac)"
+                  class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition shadow-sm">
+                  연결
+                </button>
+                <button v-else @click="disconnectBluetoothDevice(dev.mac)"
+                  class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">
+                  연결 해제
+                </button>
+                <button @click="removeBluetoothDevice(dev.mac)"
+                  class="inline-flex items-center justify-center p-1.5 rounded-lg text-slate-500 hover:text-red-400 transition" title="기기 삭제">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div v-else class="text-center py-8 text-slate-500 text-xs border border-dashed border-slate-800 rounded-xl">
+            등록된 블루투스 기기가 없습니다. 페어링 모드를 켠 뒤 스마트폰에서 '{{ bluetooth.name || 'MusicBox' }}'를 찾아 연결하세요.
+          </div>
+        </div>
+      </div>
+    </main>
+
+<!-- TAB 5: LOCAL USB MUSIC -->
+    <main v-show="activeTab === 'local'" class="space-y-6">
+      <!-- Now Playing & Queue Card -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-center space-x-3.5 min-w-0">
+            <div class="w-11 h-11 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-400 flex items-center justify-center shrink-0">
+              <i data-lucide="hard-drive" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span :class="[
+                  'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0',
+                  localStatus.is_playing && !localStatus.is_paused
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                    : (localStatus.is_playing ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' : 'bg-slate-800 text-slate-400 border-slate-700')
+                ]">
+                  {{ localStatus.is_playing ? (localStatus.is_paused ? '일시정지' : '재생 중') : '대기 중' }}
+                </span>
+                <span v-if="localStatus.current_track" class="text-[11px] font-mono text-slate-400">
+                  {{ localStatus.current_track.ext }} · {{ localStatus.current_track.folder }}
+                </span>
+              </div>
+              <h2 class="text-base font-bold text-white truncate mt-1">
+                {{ localStatus.current_track ? localStatus.current_track.name : '재생 중인 로컬 음원 없음' }}
+              </h2>
+            </div>
+          </div>
+
+          <!-- Transport Controls -->
+          <div class="flex items-center flex-wrap gap-1.5 shrink-0">
+            <button type="button" @click="prevLocalTrack" :disabled="!localStatus.queue.length || localLoading"
+              title="이전 곡"
+              class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 transition disabled:opacity-40 shrink-0">
+              <i data-lucide="skip-back" class="w-4 h-4"></i>
+            </button>
+            <button type="button" @click="localStatus.is_playing ? toggleLocalPause() : (localStatus.queue.length && jumpLocalQueue(Math.max(0, localStatus.current_index)))"
+              :disabled="!localStatus.queue.length || localLoading"
+              class="inline-flex items-center justify-center h-9 px-3.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold gap-1.5 transition disabled:opacity-40 shrink-0">
+              <i :data-lucide="localStatus.is_playing && !localStatus.is_paused ? 'pause' : 'play'" class="w-3.5 h-3.5 fill-current"></i>
+              <span>{{ localStatus.is_playing && !localStatus.is_paused ? '일시정지' : '재생' }}</span>
+            </button>
+            <button type="button" @click="nextLocalTrack" :disabled="!localStatus.queue.length || localLoading"
+              title="다음 곡"
+              class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-slate-200 transition disabled:opacity-40 shrink-0">
+              <i data-lucide="skip-forward" class="w-4 h-4"></i>
+            </button>
+            <button type="button" @click="stopLocalPlayback" :disabled="!localStatus.is_playing || localLoading"
+              title="중지"
+              class="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-slate-900/90 hover:bg-red-500/20 border border-slate-700/80 text-slate-300 hover:text-red-300 transition disabled:opacity-40 shrink-0">
+              <i data-lucide="square" class="w-4 h-4"></i>
+            </button>
+            <button type="button" @click="toggleLocalShuffle"
+              :title="localStatus.shuffle ? '셔플 켜짐' : '셔플 꺼짐'"
+              :class="[
+                'inline-flex items-center justify-center w-9 h-9 rounded-lg border transition shrink-0',
+                localStatus.shuffle
+                  ? 'bg-purple-500/20 border-purple-500/40 text-purple-300'
+                  : 'bg-slate-900/90 border-slate-700/80 text-slate-400 hover:text-slate-200'
+              ]">
+              <i data-lucide="shuffle" class="w-4 h-4"></i>
+            </button>
+            <button type="button" @click="cycleLocalRepeat"
+              :title="localStatus.repeat === 'one' ? '한 곡 반복' : (localStatus.repeat === 'all' ? '전체 반복' : '반복 끄기')"
+              :class="[
+                'inline-flex items-center justify-center h-9 px-2.5 rounded-lg border text-xs font-medium gap-1 transition shrink-0',
+                localStatus.repeat !== 'off'
+                  ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-300'
+                  : 'bg-slate-900/90 border-slate-700/80 text-slate-400 hover:text-slate-200'
+              ]">
+              <i :data-lucide="localStatus.repeat === 'one' ? 'repeat-1' : 'repeat'" class="w-4 h-4"></i>
+              <span class="text-[11px]">{{ localStatus.repeat === 'one' ? '1곡' : (localStatus.repeat === 'all' ? '전체' : '반복') }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Seek & Local Player Volume -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-800/80">
+          <div class="flex items-center gap-2.5">
+            <span class="text-[11px] font-mono text-slate-400 w-11">{{ formatSeconds(localStatus.position) }}</span>
+            <input type="range" min="0" :max="Math.max(1, localStatus.duration || 1)"
+              v-model.number="localStatus.position" @input="onLocalSeekInput" @change="applyLocalSeek"
+              :disabled="!localStatus.is_playing"
+              class="volume-slider flex-1" />
+            <span class="text-[11px] font-mono text-slate-400 w-11 text-right">{{ formatSeconds(localStatus.duration) }}</span>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <i data-lucide="volume-2" class="w-4 h-4 text-purple-400 shrink-0"></i>
+            <span class="text-xs text-slate-400 whitespace-nowrap">로컬 플레이어 볼륨</span>
+            <input type="range" min="0" max="100" v-model.number="localStatus.volume"
+              @input="onLocalVolumeInput" @change="applyLocalVolume"
+              class="volume-slider flex-1" />
+            <span class="text-xs font-mono font-bold text-purple-300 w-10 text-right">{{ localStatus.volume }}%</span>
+          </div>
+        </div>
+
+        <!-- Queue List -->
+        <div v-if="localStatus.queue && localStatus.queue.length > 0" class="pt-3 border-t border-slate-800/80 space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold text-slate-300">현재 재생목록 ({{ localStatus.queue.length }}곡)</h3>
+            <button type="button" @click="clearLocalQueue"
+              class="text-xs text-slate-400 hover:text-red-400 inline-flex items-center gap-1 transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span>목록 비우기</span>
+            </button>
+          </div>
+          <div class="max-h-52 overflow-y-auto space-y-1 terminal-scroll pr-1">
+            <div v-for="(qTrack, qIdx) in localStatus.queue" :key="qTrack.path + '-' + qIdx"
+              @click="jumpLocalQueue(qIdx)"
+              :class="[
+                'px-3 py-2 rounded-lg border flex items-center justify-between gap-2 cursor-pointer transition text-xs',
+                qIdx === localStatus.current_index
+                  ? 'bg-purple-500/15 border-purple-500/40 text-white'
+                  : 'bg-slate-900/60 border-slate-800/80 text-slate-300 hover:bg-slate-800/60'
+              ]">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="text-[11px] font-mono text-slate-500 w-5 text-right shrink-0">{{ qIdx + 1 }}</span>
+                <span class="truncate font-medium">{{ qTrack.name }}</span>
+                <span class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-400 shrink-0">{{ qTrack.ext }}</span>
+              </div>
+              <button type="button" @click.stop="removeLocalQueueItem(qIdx)" title="목록에서 제거"
+                class="inline-flex items-center justify-center w-6 h-6 text-slate-500 hover:text-red-400 shrink-0">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- USB Storage Devices Card -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="usb" class="w-4 h-4 text-cyan-400"></i>
+            <h2 class="text-base font-semibold text-slate-100">연결된 USB 저장장치</h2>
+          </div>
+          <button type="button" @click="fetchLocalDevices"
+            class="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-300 hover:text-white transition">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>새로고침</span>
+          </button>
+        </div>
+
+        <div v-if="localDevices.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div v-for="dev in localDevices" :key="dev.dev + '-' + dev.mountpoint"
+            class="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-semibold text-slate-100 truncate">{{ dev.label || dev.dev }}</span>
+                <span v-if="dev.mounted"
+                  class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                  마운트됨
+                </span>
+                <span v-else
+                  class="px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-800 text-slate-400 border border-slate-700 shrink-0">
+                  미마운트
+                </span>
+              </div>
+              <p class="text-[11px] text-slate-400 font-mono truncate mt-0.5">
+                {{ dev.dev }}<span v-if="dev.size"> · {{ dev.size }}</span><span v-if="dev.fstype"> · {{ dev.fstype }}</span>
+              </p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button v-if="dev.mounted && dev.mountpoint" type="button" @click="browseLocalPath(dev.mountpoint)"
+                class="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium transition">
+                열기
+              </button>
+              <button v-else-if="hasCapability('usb_mount_control')" type="button" @click="mountUsbDevice(dev.dev)"
+                class="px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium transition">
+                마운트
+              </button>
+              <button v-if="dev.mounted && dev.removable && hasCapability('usb_mount_control')" type="button" @click="unmountUsbDevice(dev.dev)"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-red-500/20 border border-slate-700 text-slate-300 hover:text-red-300 text-xs font-medium transition">
+                안전 제거
+              </button>
+            </div>
+          </div>
+        </div>
+        <div v-else class="text-center py-6 text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
+          연결된 USB 저장장치가 없습니다. 서버 USB 포트에 음원이 담긴 메모리를 연결한 뒤 새로고침하세요.
+        </div>
+      </div>
+
+      <!-- Folder & File Browser Card -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-800/80">
+          <div class="flex items-center gap-2 flex-wrap min-w-0">
+            <i data-lucide="folder-open" class="w-4 h-4 text-amber-400 shrink-0"></i>
+            <div v-if="localBrowse.breadcrumbs && localBrowse.breadcrumbs.length" class="flex items-center flex-wrap gap-1 text-xs">
+              <template v-for="(bc, bIdx) in localBrowse.breadcrumbs" :key="bc.path">
+                <span v-if="bIdx > 0" class="text-slate-500">/</span>
+                <button type="button" @click="browseLocalPath(bc.path)"
+                  class="px-1.5 py-0.5 rounded hover:bg-slate-800 text-slate-200 font-medium transition">
+                  {{ bc.name }}
+                </button>
+              </template>
+            </div>
+            <span v-else class="text-xs text-slate-400">탐색할 USB 드라이브를 선택하세요</span>
+          </div>
+
+          <div class="flex items-center flex-wrap gap-1.5 shrink-0">
+            <button v-if="localBrowse.parent" type="button" @click="browseLocalPath(localBrowse.parent)"
+              class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-xs text-slate-200 inline-flex items-center gap-1 transition">
+              <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+              <span>상위 폴더</span>
+            </button>
+            <button v-if="localBrowse.path" type="button" @click="playCurrentLocalFolder('replace')" :disabled="localLoading"
+              class="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium inline-flex items-center gap-1 transition disabled:opacity-50">
+              <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+              <span>현재 폴더 재생</span>
+            </button>
+            <button v-if="localBrowse.path" type="button" @click="playCurrentLocalFolder('append')" :disabled="localLoading"
+              class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-xs text-slate-200 inline-flex items-center gap-1 transition disabled:opacity-50">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>현재 폴더 추가</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Multi-select Bar -->
+        <div v-if="localBrowse.files && localBrowse.files.length > 0"
+          class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900/60 border border-slate-800/80 text-xs">
+          <label class="inline-flex items-center gap-2 cursor-pointer text-slate-300 select-none">
+            <input type="checkbox"
+              :checked="localBrowse.files.length > 0 && localBrowse.files.every(f => selectedLocalPaths.includes(f.path))"
+              @change="toggleSelectAllLocalFiles"
+              class="rounded border-slate-600 accent-purple-500" />
+            <span>파일 전체 선택 ({{ selectedLocalPaths.length }}개 선택됨)</span>
+          </label>
+          <div class="flex items-center gap-1.5">
+            <button type="button" @click="playSelectedLocalFiles('replace')" :disabled="!selectedLocalPaths.length || localLoading"
+              class="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium disabled:opacity-40 transition">
+              선택 재생
+            </button>
+            <button type="button" @click="playSelectedLocalFiles('append')" :disabled="!selectedLocalPaths.length || localLoading"
+              class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium disabled:opacity-40 transition">
+              선택 추가
+            </button>
+          </div>
+        </div>
+
+        <!-- Folder & Audio File Items -->
+        <div v-if="(localBrowse.folders && localBrowse.folders.length) || (localBrowse.files && localBrowse.files.length)" class="space-y-1.5">
+          <!-- Subfolders (Recursive Play / Add) -->
+          <div v-for="folder in localBrowse.folders" :key="folder.path"
+            class="px-3.5 py-2.5 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:border-slate-700 flex items-center justify-between gap-3 transition">
+            <button type="button" @click="browseLocalPath(folder.path)"
+              class="flex items-center gap-3 min-w-0 flex-1 text-left">
+              <i data-lucide="folder" class="w-4 h-4 text-amber-400 shrink-0"></i>
+              <span class="text-sm font-medium text-slate-100 truncate">{{ folder.name }}</span>
+            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" @click="playLocalPaths([folder.path], 'replace')" :disabled="localLoading"
+                title="하위 폴더 포함 전체 재생"
+                class="px-2.5 py-1 rounded-lg bg-purple-600/20 hover:bg-purple-600/30 border border-purple-500/30 text-purple-300 text-xs font-medium transition">
+                재생
+              </button>
+              <button type="button" @click="playLocalPaths([folder.path], 'append')" :disabled="localLoading"
+                title="하위 폴더 포함 재생목록에 추가"
+                class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
+                + 추가
+              </button>
+            </div>
+          </div>
+
+          <!-- Audio Files -->
+          <div v-for="file in localBrowse.files" :key="file.path"
+            class="px-3.5 py-2.5 rounded-xl bg-slate-900/40 border border-slate-800/70 hover:border-slate-700 flex items-center justify-between gap-3 transition">
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <input type="checkbox"
+                :checked="selectedLocalPaths.includes(file.path)"
+                @change="toggleSelectLocalFile(file.path)"
+                class="rounded border-slate-600 accent-purple-500 shrink-0" />
+              <i data-lucide="music" class="w-4 h-4 text-purple-400 shrink-0"></i>
+              <div class="min-w-0 flex-1 cursor-pointer" @click="playLocalPaths([file.path], 'replace')">
+                <p class="text-sm font-medium text-slate-100 truncate">{{ file.name }}</p>
+                <p class="text-[11px] font-mono text-slate-500">{{ file.ext }} · {{ file.size_label }}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" @click="playLocalPaths([file.path], 'replace')" :disabled="localLoading"
+                class="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-medium transition">
+                재생
+              </button>
+              <button type="button" @click="playLocalPaths([file.path], 'append')" :disabled="localLoading"
+                class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
+                + 추가
+              </button>
+            </div>
+          </div>
+        </div>
+        <div v-else class="text-center py-8 text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
+          표시할 폴더 또는 지원 음원 파일(FLAC, WAV, MP3, M4A, DSF 등)이 없습니다.
+        </div>
+      </div>
+    </main>
+
+<!-- TAB 6: SERVICES MANAGER -->
+    <main v-show="activeTab === 'services'" class="space-y-6">
+      <!-- SSH Remote Access Card (SSH 보안 관리) -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <i data-lucide="terminal" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+            <h2 class="text-base font-semibold text-slate-100 truncate">SSH 원격 접속 관리</h2>
+            <span v-if="system.ssh_active"
+              class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+              켜짐 (포트 22)
+            </span>
+            <span v-else
+              class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-800 text-slate-400 border border-slate-700/70 shrink-0">
+              꺼짐
+            </span>
+          </div>
+
+          <!-- Toggle Switch -->
+          <button v-if="hasCapability('ssh_control')" type="button" role="switch" :aria-checked="system.ssh_active"
+            @click="openSshModal(!system.ssh_active)" :disabled="sshLoading"
+            :title="system.ssh_active ? 'SSH 원격 접속 끄기' : 'SSH 원격 접속 켜기'"
+            :class="[
+              'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors border disabled:opacity-50',
+              system.ssh_active
+                ? 'bg-emerald-500/80 border-emerald-400/50'
+                : 'bg-slate-700/90 border-slate-600/80'
+            ]">
+            <span :class="[
+              'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition-transform',
+              system.ssh_active ? 'translate-x-6' : 'translate-x-1'
+            ]"></span>
+          </button>
+          <span v-else
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/30 shrink-0">
+            <i data-lucide="lock" class="w-3 h-3"></i>
+            <span>공용 모드 제한</span>
+          </span>
+        </div>
+
+        <div
+          class="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 text-xs text-slate-400 flex items-start space-x-2.5">
+          <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i>
+          <p class="leading-relaxed">
+            SSH를 끄더라도 웹 대시보드와 음악 스트리밍(AirPlay, UPnP, 블루투스 등)은 정상적으로 동작합니다. 터미널 접속이 필요할 때 리눅스 시스템 계정 인증을 거쳐 언제든 다시 켤 수 있습니다.
+          </p>
+        </div>
+      </div>
+
+      <!-- MCP Server Management Card (MCP 서버 Streamable HTTP & 포트 제어) -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <i data-lucide="radio" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+            <h2 class="text-base font-semibold text-slate-100 truncate">MCP 서버 (Streamable HTTP)</h2>
+            <span v-if="system.mcp_enabled"
+              class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+              켜짐
+            </span>
+            <span v-else
+              class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-800 text-slate-400 border border-slate-700/70 shrink-0">
+              꺼짐
+            </span>
+          </div>
+
+          <!-- Toggle Switch -->
+          <button type="button" role="switch" :aria-checked="system.mcp_enabled"
+            @click="toggleMcpServer(!system.mcp_enabled)" :disabled="mcpToggleLoading"
+            :title="system.mcp_enabled ? 'MCP 서버 끄기' : 'MCP 서버 켜기'"
+            :class="[
+              'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors border disabled:opacity-50',
+              system.mcp_enabled
+                ? 'bg-emerald-500/80 border-emerald-400/50'
+                : 'bg-slate-700/90 border-slate-600/80'
+            ]">
+            <span :class="[
+              'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition-transform',
+              system.mcp_enabled ? 'translate-x-6' : 'translate-x-1'
+            ]"></span>
+          </button>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+          <!-- Port Input & Apply -->
+          <div class="flex items-center gap-2.5 shrink-0">
+            <label for="mcp-port-input" class="text-xs font-medium text-slate-400 shrink-0">포트</label>
+            <input id="mcp-port-input" type="number" min="1024" max="65535"
+              v-model.number="mcpPortInput"
+              @focus="mcpPortEditing = true"
+              @blur="mcpPortEditing = false"
+              @keyup.enter="applyMcpPort"
+              :disabled="mcpPortLoading"
+              class="w-24 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700/80 text-xs font-mono text-slate-100 focus:outline-none focus:border-cyan-500/70" />
+            <button type="button" @click="applyMcpPort"
+              :disabled="mcpPortLoading || Number(mcpPortInput) === Number(system.mcp_port || 8100)"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-slate-200 transition disabled:opacity-40 disabled:cursor-not-allowed">
+              {{ mcpPortLoading ? '저장 중' : '적용' }}
+            </button>
+          </div>
+
+          <!-- IP-only Endpoint URLs -->
+          <div class="flex flex-col gap-2 sm:items-end min-w-0 flex-1">
+            <div v-for="item in mcpEndpoints.ipUrls" :key="'mcp-' + item.iface"
+              class="flex items-center gap-1.5 max-w-full">
+              <div class="px-3 py-1.5 rounded-lg bg-slate-900/80 border border-slate-800 text-xs font-mono text-slate-300 truncate">
+                {{ item.mcp }}
+              </div>
+              <button type="button" @click="copyMcpUrl(item.mcp)"
+                :title="copiedUrl === item.mcp ? '복사됨' : 'URL 복사'"
+                class="w-8 h-8 rounded-lg bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 inline-flex items-center justify-center shrink-0 transition">
+                <i :data-lucide="copiedUrl === item.mcp ? 'check' : 'copy'"
+                  :class="['w-3.5 h-3.5', copiedUrl === item.mcp ? 'text-emerald-400' : '']"></i>
+              </button>
+            </div>
+            <div v-if="!mcpEndpoints.ipUrls.length"
+              class="px-3 py-1.5 rounded-lg bg-slate-900/80 border border-slate-800 text-xs font-mono text-slate-400">
+              http://127.0.0.1:{{ Number(system.mcp_port || 8100) }}/mcp
+            </div>
+          </div>
+        </div>
+
+        <!-- Optional Bearer Token Auth Controls -->
+        <div class="pt-3 border-t border-slate-800/80 space-y-2.5">
+          <div class="flex items-center justify-between gap-4">
+            <div class="flex items-center gap-2 min-w-0">
+              <i data-lucide="shield-check" class="w-4 h-4 text-slate-400 shrink-0"></i>
+              <span class="text-xs font-medium text-slate-200">토큰 인증 (Bearer)</span>
+              <span v-if="system.mcp_auth_enabled"
+                class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 shrink-0">
+                켜짐
+              </span>
+              <span v-else
+                class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-800 text-slate-400 border border-slate-700/70 shrink-0">
+                꺼짐 (무인증)
+              </span>
+            </div>
+
+            <button type="button" role="switch" :aria-checked="system.mcp_auth_enabled"
+              @click="toggleMcpAuth(!system.mcp_auth_enabled)" :disabled="mcpAuthLoading"
+              :title="system.mcp_auth_enabled ? 'MCP 토큰 인증 끄기' : 'MCP 토큰 인증 켜기'"
+              :class="[
+                'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors border disabled:opacity-50',
+                system.mcp_auth_enabled
+                  ? 'bg-cyan-500/80 border-cyan-400/50'
+                  : 'bg-slate-700/90 border-slate-600/80'
+              ]">
+              <span :class="[
+                'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition-transform',
+                system.mcp_auth_enabled ? 'translate-x-6' : 'translate-x-1'
+              ]"></span>
+            </button>
+          </div>
+
+          <div v-if="system.mcp_auth_enabled" class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-slate-900/80 border border-slate-800 text-xs font-mono text-slate-300 truncate">
+              <span class="text-slate-500 mr-1.5">Bearer:</span>{{ mcpAuthToken || '토큰 로딩 중...' }}
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" @click="copyMcpToken" :disabled="!mcpAuthToken"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-xs text-slate-200 inline-flex items-center gap-1 transition disabled:opacity-40">
+                <i :data-lucide="copiedToken ? 'check' : 'copy'"
+                  :class="['w-3.5 h-3.5', copiedToken ? 'text-emerald-400' : '']"></i>
+                <span>{{ copiedToken ? '복사됨' : '토큰 복사' }}</span>
+              </button>
+              <button type="button" @click="regenerateMcpToken" :disabled="mcpAuthLoading"
+                class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-xs text-slate-300 inline-flex items-center gap-1 transition disabled:opacity-40">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                <span>재발급</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Wi-Fi Network Control Card (Wi-Fi 하드웨어 감지 시 자동 표시) -->
+      <div v-if="system.wifi_available" class="glass-card rounded-2xl p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <i :data-lucide="system.wifi_enabled ? 'wifi' : 'wifi-off'"
+              :class="['w-4 h-4 shrink-0', system.wifi_enabled ? 'text-sky-400' : 'text-slate-400']"></i>
+            <h2 class="text-base font-semibold text-slate-100 truncate">Wi-Fi 무선 네트워크</h2>
+            <span v-if="system.wifi_enabled && system.wifi_ssid"
+              class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 truncate max-w-[180px] sm:max-w-xs">
+              연결됨 · {{ system.wifi_ssid }} ({{ system.wifi_signal }}%)
+            </span>
+            <span v-else-if="system.wifi_enabled"
+              class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30 shrink-0">
+              켜짐 · 미연결
+            </span>
+            <span v-else
+              class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-800 text-slate-400 border border-slate-700/70 shrink-0">
+              꺼짐
+            </span>
+          </div>
+
+          <!-- Toggle Switch -->
+          <button v-if="hasCapability('system_services_control')" type="button" role="switch" :aria-checked="system.wifi_enabled"
+            @click="toggleWifi(!system.wifi_enabled)" :disabled="wifiLoading || wifiConnectLoading"
+            :title="system.wifi_enabled ? 'Wi-Fi 끄기' : 'Wi-Fi 켜기'"
+            :class="[
+              'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors border disabled:opacity-50',
+              system.wifi_enabled
+                ? 'bg-emerald-500/80 border-emerald-400/50'
+                : 'bg-slate-700/90 border-slate-600/80'
+            ]">
+            <span :class="[
+              'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md transition-transform',
+              system.wifi_enabled ? 'translate-x-6' : 'translate-x-1'
+            ]"></span>
+          </button>
+          <span v-else
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/30 shrink-0">
+            <i data-lucide="lock" class="w-3 h-3"></i>
+            <span>공용 모드 제한</span>
+          </span>
+        </div>
+
+        <div
+          class="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 text-xs text-slate-400 flex items-start space-x-2.5">
+          <i data-lucide="info" class="w-4 h-4 text-sky-400 shrink-0 mt-0.5"></i>
+          <p class="leading-relaxed">
+            유선 랜(Ethernet)으로 연결된 환경에서는 Wi-Fi를 꺼 불필요한 무선 간섭과 전력 소모를 줄일 수 있습니다. <span class="text-amber-300">Wi-Fi로만 접속 중인 경우 끄거나 다른 네트워크로 전환하면 대시보드 연결이 끊어질 수 있으므로 주의하세요.</span>
+          </p>
+        </div>
+
+        <!-- NetworkManager 기반 SSID 스캔 · 접속 · 숨겨진 네트워크 관리 -->
+        <div v-if="system.wifi_enabled && system.wifi_manageable && hasCapability('system_services_control')"
+          class="pt-3 border-t border-slate-800/80 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-slate-200">Wi-Fi 네트워크 선택</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" @click="scanWifiNetworks(true)" :disabled="wifiScanLoading || wifiConnectLoading"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-medium transition shadow-sm">
+                <i :data-lucide="wifiScanLoading ? 'loader-2' : 'radar'" :class="['w-3.5 h-3.5', wifiScanLoading ? 'animate-spin' : '']"></i>
+                <span>{{ wifiScanLoading ? '검색 중...' : '주변 Wi-Fi 검색' }}</span>
+              </button>
+              <button type="button" @click="showHiddenWifiForm = !showHiddenWifiForm; wifiError = ''"
+                :disabled="wifiConnectLoading"
+                :class="[
+                  'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition',
+                  showHiddenWifiForm
+                    ? 'bg-slate-700 border-slate-600 text-white'
+                    : 'bg-slate-800/90 hover:bg-slate-700 border-slate-700/80 text-slate-200'
+                ]">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span>숨겨진 네트워크</span>
+              </button>
+              <button v-if="system.wifi_ssid" type="button" @click="disconnectWifi" :disabled="wifiConnectLoading"
+                class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-red-500/20 border border-slate-700/80 text-slate-300 hover:text-red-300 text-xs font-medium transition disabled:opacity-50">
+                <span>연결 해제</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Hidden SSID Form -->
+          <div v-if="showHiddenWifiForm"
+            class="p-3.5 rounded-xl bg-slate-900/80 border border-sky-500/30 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-sky-300">숨겨진 SSID 직접 연결</span>
+              <button type="button" @click="showHiddenWifiForm = false" class="text-[11px] text-slate-400 hover:text-slate-200">닫기</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input type="text" v-model="hiddenWifiSsid" placeholder="네트워크 이름 (SSID)"
+                @keyup.enter="connectWifi(hiddenWifiSsid, hiddenWifiPassword, true)"
+                class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700/80 text-xs text-slate-100 focus:outline-none focus:border-sky-500 placeholder-slate-500" />
+              <input type="password" v-model="hiddenWifiPassword" placeholder="비밀번호 (개방형이면 비워둠)"
+                @keyup.enter="connectWifi(hiddenWifiSsid, hiddenWifiPassword, true)"
+                class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700/80 text-xs text-slate-100 focus:outline-none focus:border-sky-500 placeholder-slate-500" />
+            </div>
+            <div class="flex justify-end gap-2">
+              <button type="button" @click="showHiddenWifiForm = false"
+                class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 transition">취소</button>
+              <button type="button" @click="connectWifi(hiddenWifiSsid, hiddenWifiPassword, true)"
+                :disabled="wifiConnectLoading || !hiddenWifiSsid.trim()"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold transition">
+                <i v-if="wifiConnectLoading" data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>
+                <span>{{ wifiConnectLoading ? '연결 중...' : '연결' }}</span>
+              </button>
+            </div>
+          </div>
+
+          <p v-if="wifiError" class="text-xs text-red-400 flex items-center gap-1.5">
+            <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>{{ wifiError }}</span>
+          </p>
+
+          <!-- Scanned Wi-Fi List -->
+          <div v-if="wifiNetworks.length > 0" class="space-y-2 max-h-72 overflow-y-auto terminal-scroll pr-1">
+            <div v-for="net in wifiNetworks" :key="net.ssid"
+              class="p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 space-y-2.5">
+              <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <i :data-lucide="net.security ? 'lock' : 'wifi'"
+                    :class="['w-3.5 h-3.5 shrink-0', net.in_use ? 'text-emerald-400' : 'text-slate-400']"></i>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-xs font-semibold text-slate-100 truncate">{{ net.ssid }}</span>
+                      <span v-if="net.in_use"
+                        class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        연결됨
+                      </span>
+                      <span v-else-if="net.saved"
+                        class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-sky-500/10 text-sky-300 border border-sky-500/20">
+                        저장됨
+                      </span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 font-mono">
+                      신호 {{ net.signal }}% · {{ net.security || '개방형' }}
+                    </p>
+                  </div>
+                </div>
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button v-if="net.in_use" type="button" @click="disconnectWifi" :disabled="wifiConnectLoading"
+                    class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition disabled:opacity-50">
+                    연결 해제
+                  </button>
+                  <button v-else type="button"
+                    @click="net.saved || !net.security ? connectWifi(net.ssid, '', false) : openWifiConnectPrompt(net.ssid)"
+                    :disabled="wifiConnectLoading"
+                    class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium transition disabled:opacity-50">
+                    연결
+                  </button>
+                  <button v-if="net.saved" type="button" @click="forgetWifi(net.ssid)" :disabled="wifiConnectLoading"
+                    title="저장된 네트워크 삭제"
+                    class="inline-flex items-center justify-center p-1.5 rounded-lg text-slate-500 hover:text-red-400 transition disabled:opacity-50">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Inline Password Input for Selected Unsaved Secured Network -->
+              <div v-if="selectedWifiSsid === net.ssid" class="flex items-center gap-2 pt-1 border-t border-slate-800/80">
+                <input id="wifi-connect-password-input" type="password" v-model="wifiPasswordInput"
+                  @keyup.enter="connectWifi(net.ssid, wifiPasswordInput, false)"
+                  placeholder="Wi-Fi 비밀번호 입력"
+                  class="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700/80 text-xs text-slate-100 focus:outline-none focus:border-sky-500 placeholder-slate-500" />
+                <button type="button" @click="connectWifi(net.ssid, wifiPasswordInput, false)"
+                  :disabled="wifiConnectLoading || !wifiPasswordInput"
+                  class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold shrink-0 transition">
+                  {{ wifiConnectLoading ? '연결 중...' : '접속' }}
+                </button>
+                <button type="button" @click="cancelWifiConnectPrompt" :disabled="wifiConnectLoading"
+                  class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs shrink-0 transition">
+                  취소
+                </button>
+              </div>
+            </div>
+          </div>
+          <div v-else class="text-center py-4 text-xs text-slate-500 border border-dashed border-slate-800 rounded-xl">
+            {{ wifiScanLoading ? '주변 Wi-Fi를 검색하고 있습니다...' : '‘주변 Wi-Fi 검색’ 버튼을 눌러 접속할 네트워크를 찾으세요.' }}
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-4">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-base font-semibold text-slate-200">시스템 & 오디오 백엔드 서비스</h2>
+          <button @click="fetchServices"
+            class="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs text-slate-300 hover:text-white transition">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>새로고침</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div v-for="svc in services" :key="svc.id"
+            class="glass-card glass-card-hover rounded-2xl p-5 shadow-lg flex flex-col justify-between">
+            <div>
+              <div class="flex items-start justify-between">
+                <div>
+                  <h3 class="text-sm font-bold text-slate-100">{{ svc.name }}</h3>
+                  <p class="text-xs text-slate-400 mt-0.5">{{ svc.description }}</p>
+                </div>
+                <span :class="[
+                  'px-2 py-0.5 rounded-full text-xs font-medium border flex items-center space-x-1',
+                  svc.active_state === 'active' 
+                    ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' 
+                    : 'bg-red-500/10 border-red-500/20 text-red-400'
+                ]">
+                  <span class="w-1.5 h-1.5 rounded-full"
+                    :class="svc.active_state === 'active' ? 'bg-emerald-400' : 'bg-red-400'"></span>
+                  <span>{{ svc.active_state === 'active' ? '정상 작동' : svc.active_state }}</span>
+                </span>
+              </div>
+              <p class="text-[11px] font-mono text-slate-500 mt-2">Service: {{ svc.id }} ({{ svc.scope }})</p>
+            </div>
+
+            <div v-if="svc.scope !== 'system' || hasCapability('system_services_control')"
+              class="flex items-center space-x-2 mt-4 pt-3 border-t border-slate-800/80">
+              <button @click="controlService(svc.id, 'restart')"
+                class="flex-1 py-1.5 px-3 bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/30 rounded-lg text-xs font-medium transition flex items-center justify-center space-x-1">
+                <i data-lucide="rotate-cw" class="w-3 h-3"></i>
+                <span>재시작</span>
+              </button>
+              <button v-if="svc.active_state === 'active'" @click="controlService(svc.id, 'stop')"
+                class="py-1.5 px-3 bg-slate-800 hover:bg-red-500/20 text-slate-300 hover:text-red-400 border border-slate-700/60 rounded-lg text-xs font-medium transition">
+                중지
+              </button>
+              <button v-else @click="controlService(svc.id, 'start')"
+                class="py-1.5 px-3 bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 rounded-lg text-xs font-medium transition">
+                시작
+              </button>
+            </div>
+            <div v-else
+              class="flex items-center justify-center gap-1.5 mt-4 pt-3 border-t border-slate-800/80 text-[11px] text-amber-300/90">
+              <i data-lucide="lock" class="w-3 h-3 shrink-0"></i>
+              <span>공용 서버 모드 — 시스템 서비스 제어 비활성</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+<!-- TAB 7: SYSTEM INFO (업데이트 통합) -->
+    <main v-show="activeTab === 'system'" class="space-y-6">
+      <div class="glass-card rounded-2xl p-6 shadow-xl">
+        <h2 class="text-base font-semibold text-slate-100 mb-4 flex items-center space-x-2">
+          <i data-lucide="cpu" class="w-5 h-5 text-purple-400"></i>
+          <span>시스템 하드웨어 상태</span>
+        </h2>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <!-- CPU -->
+          <div class="p-4 rounded-xl bg-slate-900/60 border border-slate-800">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs text-slate-400">CPU 사용률</span>
+              <span class="text-sm font-mono font-bold text-slate-200">{{ system.cpu_percent }}%</span>
+            </div>
+            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+              <div class="bg-purple-500 h-full transition-all duration-300"
+                :style="{ width: system.cpu_percent + '%' }"></div>
+            </div>
+            <p v-if="system.cpu_temp !== null" class="text-[11px] text-slate-500 mt-2">온도: {{ system.cpu_temp }}°C</p>
+          </div>
+
+          <!-- Memory -->
+          <div class="p-4 rounded-xl bg-slate-900/60 border border-slate-800">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs text-slate-400">메모리 (RAM)</span>
+              <span class="text-sm font-mono font-bold text-slate-200">{{ system.memory_percent }}%</span>
+            </div>
+            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+              <div class="bg-indigo-500 h-full transition-all duration-300"
+                :style="{ width: system.memory_percent + '%' }"></div>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-2">{{ system.memory_used_mb }} MB / {{ system.memory_total_mb }} MB
+            </p>
+          </div>
+
+          <!-- Disk -->
+          <div class="p-4 rounded-xl bg-slate-900/60 border border-slate-800">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs text-slate-400">저장공간</span>
+              <span class="text-sm font-mono font-bold text-slate-200">{{ system.disk_percent }}%</span>
+            </div>
+            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+              <div class="bg-emerald-500 h-full transition-all duration-300"
+                :style="{ width: system.disk_percent + '%' }"></div>
+            </div>
+            <p class="text-[11px] text-slate-500 mt-2">{{ system.disk_used_gb }} GB / {{ system.disk_total_gb }} GB</p>
+          </div>
+        </div>
+
+        <!-- System Details List -->
+        <div class="mt-6 pt-4 border-t border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div>
+            <span class="text-slate-500 block mb-1">시스템 가동 시간 (Uptime)</span>
+            <span class="text-slate-200 font-mono">{{ system.uptime }}</span>
+          </div>
+          <div>
+            <span class="text-slate-500 block mb-1">운영체제</span>
+            <span class="text-slate-200 font-mono">{{ system.os_name }}</span>
+          </div>
+          <div>
+            <span class="text-slate-500 block mb-1">네트워크 IP 주소</span>
+            <div class="flex flex-wrap gap-2 mt-1">
+              <span v-for="(ip, iface) in system.ip_addresses" :key="iface"
+                class="px-2.5 py-1 rounded bg-slate-900 border border-slate-800 font-mono text-purple-300">
+                <span class="text-slate-500 mr-1">{{ iface }}:</span>{{ ip }}:{{ system.app_port || 8000 }}
+              </span>
+            </div>
+          </div>
+          <div>
+            <span class="text-slate-500 block mb-1">프로그램 버전</span>
+            <div class="flex items-center space-x-2 mt-1">
+              <span class="px-2.5 py-1 rounded bg-purple-500/10 border border-purple-500/30 font-mono font-semibold text-purple-300">
+                {{ system.app_version || '2.3.0' }}
+              </span>
+            </div>
+          </div>
+          <div class="sm:col-span-2 pt-4 border-t border-slate-800/80">
+            <span class="text-slate-500 block mb-1.5">웹 대시보드 포트</span>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="number" min="1024" max="65535" v-model="webPortInput"
+                @focus="webPortEditing = true" @blur="webPortEditing = false"
+                @keyup.enter="applyWebPort" :disabled="webPortLoading"
+                class="w-28 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 font-mono text-xs focus:outline-none focus:border-purple-500 disabled:opacity-50"
+                placeholder="8000" aria-label="웹 대시보드 포트" />
+              <button type="button" @click="applyWebPort" :disabled="webPortLoading"
+                class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold transition disabled:opacity-50">
+                <i v-if="webPortLoading" data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i>
+                <span>{{ webPortLoading ? '변경 중...' : '포트 변경' }}</span>
+              </button>
+              <span class="text-[11px] text-slate-500">1024~65535 · 변경 시 서비스가 재시작됩니다</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Audio Output & Switch Settings Card (Mono / 자동 전환) -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-800/80">
+          <div class="flex items-center space-x-2.5">
+            <i data-lucide="sliders-horizontal" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+            <h2 class="text-base font-semibold text-slate-100">오디오 출력 및 전환 설정</h2>
+          </div>
+          <span class="text-[11px] text-slate-400 hidden sm:inline">모노 다운믹스 · 자동 전환</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- Mono ON/OFF -->
+          <button @click="toggleMono" :disabled="!audio.mono_available || isMonoLoading"
+            :title="!audio.mono_available ? 'mono-audio 미설치' : (audio.mono_enabled ? '클릭하여 스테레오 출력으로 전환' : '클릭하여 모노 출력으로 전환')"
+            :class="[
+              'flex flex-col justify-between gap-2 p-3.5 rounded-xl border text-left transition disabled:opacity-50 disabled:cursor-not-allowed',
+              audio.mono_enabled
+                ? 'dsp-btn-mono-on shadow-sm shadow-amber-950/30'
+                : 'dsp-btn-off'
+            ]">
+            <div class="flex items-center justify-between w-full gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="dsp-dot" :class="audio.mono_enabled ? 'dsp-dot-mono-on animate-pulse' : ''"></span>
+                <span class="text-xs font-semibold truncate">Mono</span>
+              </div>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-950/40 shrink-0">
+                {{ !audio.mono_available ? '미설치' : (isMonoLoading ? '전환 중...' : (audio.mono_enabled ? 'ON' : 'OFF')) }}
+              </span>
+            </div>
+            <p class="text-[11px] opacity-75 leading-snug">스테레오를 단일 채널(모노)로 다운믹스</p>
+          </button>
+
+          <!-- Auto Switch (2s Crossfade) ON/OFF -->
+          <button @click="toggleAutoSwitch" :disabled="isAutoSwitchLoading"
+            :title="audio.auto_switch_enabled ? '새 입력 재생 시 2초 크로스페이드로 자동 전환 (클릭하여 동시 믹싱)' : '기본 믹싱 모드 (클릭하여 2초 크로스페이드 자동 전환 켜기)'"
+            :class="[
+              'flex flex-col justify-between gap-2 p-3.5 rounded-xl border text-left transition disabled:opacity-50',
+              audio.auto_switch_enabled
+                ? 'dsp-btn-switch-on shadow-sm shadow-emerald-950/30'
+                : 'dsp-btn-off'
+            ]">
+            <div class="flex items-center justify-between w-full gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="dsp-dot" :class="audio.auto_switch_enabled ? 'dsp-dot-switch-on animate-pulse' : ''"></span>
+                <span class="text-xs font-semibold truncate">자동 전환</span>
+              </div>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-950/40 shrink-0">
+                {{ isAutoSwitchLoading ? '변경 중...' : (audio.auto_switch_enabled ? 'ON' : 'OFF') }}
+              </span>
+            </div>
+            <p class="text-[11px] opacity-75 leading-snug">새 입력 시 2초 크로스페이드 전환 (기본: 동시 믹싱)</p>
+          </button>
+        </div>
+      </div>
+
+      <!-- Admin Password Card (관리자 암호 관리) -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between gap-4 pb-3 border-b border-slate-800/80">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <i data-lucide="key-round" class="w-4 h-4 text-purple-400 shrink-0"></i>
+            <h2 class="text-base font-semibold text-slate-100 truncate">관리자 암호 관리</h2>
+            <span v-if="adminDefaultPassword"
+              class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
+              기본 암호 사용 중 (0000)
+            </span>
+            <span v-else
+              class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+              사용자 암호 설정됨
+            </span>
+          </div>
+
+          <button type="button" @click="logoutAdmin"
+            class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700/80 text-slate-300 inline-flex items-center gap-1.5 transition shrink-0"
+            title="관리자 메뉴 즉시 잠금">
+            <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+            <span>잠금</span>
+          </button>
+        </div>
+
+        <p class="text-xs text-slate-400">
+          시스템 서비스(SSH/MCP 포함), 패키지 업데이트, 시스템 정보, 호스트 이름 변경 및 전원 관리 시 사용하는 대시보드 관리자 암호를 변경합니다. (4~128자)
+        </p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <input type="password" v-model="adminCurPassInput" placeholder="현재 암호"
+            @keyup.enter="submitAdminPasswordChange"
+            class="px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700/80 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-purple-500/70" />
+          <input type="password" v-model="adminNewPassInput" placeholder="새 암호 (4자 이상)"
+            @keyup.enter="submitAdminPasswordChange"
+            class="px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700/80 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-purple-500/70" />
+          <div class="flex items-center gap-2">
+            <input type="password" v-model="adminConfirmPassInput" placeholder="새 암호 확인"
+              @keyup.enter="submitAdminPasswordChange"
+              class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700/80 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-purple-500/70" />
+            <button type="button" @click="submitAdminPasswordChange"
+              :disabled="adminPassChangeLoading || !adminCurPassInput || !adminNewPassInput || !adminConfirmPassInput"
+              class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white transition disabled:opacity-40 disabled:cursor-not-allowed shrink-0">
+              {{ adminPassChangeLoading ? '변경 중' : '변경' }}
+            </button>
+          </div>
+        </div>
+
+        <p v-if="adminPassChangeError" class="text-xs text-red-400 flex items-center gap-1.5">
+          <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>{{ adminPassChangeError }}</span>
+        </p>
+        <p v-if="adminPassChangeSuccess" class="text-xs text-emerald-400 flex items-center gap-1.5">
+          <i data-lucide="check-circle-2" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>{{ adminPassChangeSuccess }}</span>
+        </p>
+      </div>
+
+      <!-- Program Self-Update Card (GitHub Releases) -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div class="space-y-1 min-w-0">
+            <div class="flex items-center space-x-2 flex-wrap gap-y-1">
+              <i data-lucide="download-cloud" class="w-5 h-5 text-emerald-400 shrink-0"></i>
+              <h2 class="text-base font-semibold text-slate-100">프로그램 업데이트</h2>
+              <span v-if="appUpdateJob.state === 'running' || appUpdateJob.state === 'restarting' || appUpdateReconnecting"
+                class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                업데이트 중...
+              </span>
+              <span v-else-if="appUpdateInfo.update_available"
+                class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                v{{ appUpdateInfo.latest_version }} 업데이트 가능
+              </span>
+              <span v-else-if="appUpdateInfo.error"
+                class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                확인 필요
+              </span>
+              <span v-else-if="appUpdateInfo.latest_version"
+                class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-800 text-slate-300 border border-slate-700/80">
+                최신 버전
+              </span>
+            </div>
+            <p class="text-xs text-slate-400">GitHub Releases에서 Music Dashboard 최신 버전을 확인하고 실행 파일을 안전하게 업데이트합니다.</p>
+          </div>
+
+          <button type="button" @click="fetchAppUpdateInfo(true)"
+            :disabled="appUpdateChecking || appUpdateJob.state === 'running' || appUpdateJob.state === 'restarting' || appUpdateReconnecting"
+            class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 inline-flex items-center justify-center gap-1.5 transition disabled:opacity-50 shrink-0">
+            <i :data-lucide="appUpdateChecking ? 'loader' : 'refresh-cw'" :class="['w-3.5 h-3.5', appUpdateChecking ? 'animate-spin' : '']"></i>
+            <span>{{ appUpdateChecking ? '확인 중...' : '업데이트 확인' }}</span>
+          </button>
+        </div>
+
+        <div class="flex items-center flex-wrap gap-2 text-xs">
+          <span class="px-2.5 py-1 rounded-lg bg-slate-900/70 border border-slate-800 font-mono text-slate-200">
+            현재: v{{ appUpdateInfo.current_version || system.app_version || '2.3.0' }}
+          </span>
+          <span v-if="appUpdateInfo.latest_version" class="px-2.5 py-1 rounded-lg bg-slate-900/70 border border-slate-800 font-mono text-purple-300">
+            최신: v{{ appUpdateInfo.latest_version }}
+          </span>
+          <span v-if="appUpdateInfo.arch" class="px-2 py-1 rounded-lg bg-slate-900/70 border border-slate-800 font-mono text-slate-400">
+            {{ appUpdateInfo.arch }}
+          </span>
+          <a v-if="appUpdateInfo.repo" :href="'https://github.com/' + appUpdateInfo.repo + '/releases'" target="_blank" rel="noopener"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900/50 border border-slate-800/80 text-[11px] text-cyan-300 hover:text-cyan-200 hover:border-cyan-500/40 transition">
+            <span>GitHub Releases</span>
+            <i data-lucide="external-link" class="w-3 h-3"></i>
+          </a>
+        </div>
+
+        <p v-if="appUpdateInfo.error" class="text-xs text-amber-300/90 flex items-center gap-1.5">
+          <i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>{{ appUpdateInfo.error }}</span>
+        </p>
+
+        <div v-if="appUpdateInfo.update_available" class="p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/20 space-y-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <p class="text-xs font-semibold text-emerald-300">
+              새 릴리즈 {{ appUpdateInfo.latest_tag || ('v' + appUpdateInfo.latest_version) }} 배포됨
+            </p>
+            <a v-if="appUpdateInfo.release_url" :href="appUpdateInfo.release_url" target="_blank" rel="noopener"
+              class="text-[11px] font-medium text-cyan-300 hover:text-cyan-200 underline underline-offset-2">
+              GitHub 릴리즈 노트 보기
+            </a>
+          </div>
+
+          <pre v-if="appUpdateInfo.release_notes"
+            class="p-3 rounded-lg bg-slate-950/70 border border-slate-800 text-[11px] font-mono text-slate-300 whitespace-pre-wrap max-h-36 overflow-y-auto terminal-scroll leading-relaxed">{{ appUpdateInfo.release_notes }}</pre>
+
+          <div v-if="appUpdateInfo.can_apply" class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p class="text-[11px] text-slate-400">
+              SHA-256 무결성 검증 후 실행 파일만 원자적으로 교체하며 설정·데이터는 보존됩니다. 루트 헬퍼나 서비스 유닛이 변경된 릴리즈는 <code class="font-mono text-slate-300">install.sh</code> 재실행이 필요할 수 있습니다.
+            </p>
+            <button type="button" @click="applyAppUpdate"
+              :disabled="appUpdateApplying || appUpdateJob.state === 'running' || appUpdateJob.state === 'restarting' || appUpdateReconnecting"
+              class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition inline-flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-900/30 disabled:opacity-45 shrink-0">
+              <i :data-lucide="(appUpdateApplying || appUpdateJob.state === 'running' || appUpdateJob.state === 'restarting') ? 'loader' : 'download'"
+                :class="['w-3.5 h-3.5', (appUpdateApplying || appUpdateJob.state === 'running' || appUpdateJob.state === 'restarting') ? 'animate-spin' : '']"></i>
+              <span>{{ (appUpdateJob.state === 'running' || appUpdateJob.state === 'restarting' || appUpdateReconnecting) ? '업데이트 진행 중...' : ('v' + appUpdateInfo.latest_version + ' 업데이트 설치') }}</span>
+            </button>
+          </div>
+          <div v-else class="text-[11px] text-amber-300 flex items-start gap-1.5">
+            <i data-lucide="info" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i>
+            <span>{{ appUpdateInfo.cant_apply_reason || '현재 환경에서는 자동 바이너리 교체를 사용할 수 없습니다. install.sh로 업데이트해 주세요.' }}</span>
+          </div>
+        </div>
+
+        <div v-if="appUpdateJob.state && appUpdateJob.state !== 'idle'"
+          :class="[
+            'p-3.5 rounded-xl border space-y-2',
+            appUpdateJob.state === 'failed'
+              ? 'bg-red-500/10 border-red-500/30 text-red-200'
+              : appUpdateJob.state === 'completed'
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+                : 'bg-cyan-500/10 border-cyan-500/30 text-cyan-200'
+          ]">
+          <div class="flex items-center justify-between gap-2 text-xs font-medium">
+            <span>{{ appUpdateReconnecting ? '대시보드 재시작 대기 중...' : (appUpdateJob.message || appUpdateJob.state) }}</span>
+            <span v-if="appUpdateJob.updated_at" class="font-mono text-[10px] opacity-75 shrink-0">{{ appUpdateJob.updated_at }}</span>
+          </div>
+          <pre v-if="appUpdateJob.logs && appUpdateJob.logs.length > 0"
+            class="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-[10px] font-mono text-slate-300 whitespace-pre-wrap max-h-40 overflow-y-auto terminal-scroll leading-relaxed">{{ appUpdateJob.logs.join('\n') }}</pre>
+        </div>
+      </div>
+
+      <!-- System & Package Updates Card (시스템 정보 내 관리자 암호 관리 아래) -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
+          <div>
+            <div class="flex items-center space-x-2">
+              <i data-lucide="refresh-cw" class="w-5 h-5 text-amber-400"></i>
+              <h2 class="text-base font-semibold text-slate-100">시스템 및 패키지 업데이트 관리</h2>
+            </div>
+            <p class="text-xs text-slate-400 mt-1">시스템 Alpine 패키지(apk) 및 보안 업데이트를 최신 상태로 유지합니다.</p>
+          </div>
+
+          <div v-if="hasCapability('apk_updates')" class="flex flex-wrap items-center gap-2">
+            <button @click="runTerminalTask('apk_update')" :disabled="taskRunning"
+              title="apk update 실행"
+              class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition flex items-center space-x-1.5 disabled:opacity-50">
+              <i data-lucide="search" class="w-3.5 h-3.5"></i>
+              <span>업데이트 확인</span>
+            </button>
+            <button @click="runTerminalTask('apk_upgrade')" :disabled="taskRunning || updates.safe_upgrade_count === 0"
+              title="안전하게 업그레이드 후 캐시 정리 (apk upgrade)"
+              :class="[
+                'px-3.5 py-2 rounded-xl font-bold text-xs transition flex items-center space-x-1.5 disabled:opacity-50',
+                updates.safe_upgrade_count > 0
+                  ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20'
+                  : 'bg-slate-800 border border-slate-700 text-slate-400'
+              ]">
+              <i data-lucide="arrow-up-circle" class="w-4 h-4"></i>
+              <span>일반 업그레이드 ({{ updates.safe_upgrade_count }})</span>
+            </button>
+            <button @click="runTerminalTask('apk_dist_upgrade')" :disabled="taskRunning || updates.dist_upgrade_count === 0"
+              :title="'보류 ' + updates.dist_upgrade_count + '개 포함 전체 업그레이드 후 캐시 정리 (apk upgrade --available)'"
+              :class="[
+                'px-3.5 py-2 rounded-xl font-bold text-xs transition flex items-center space-x-1.5 disabled:opacity-50',
+                updates.dist_upgrade_count > 0
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 shadow-lg shadow-amber-500/20'
+                  : 'bg-slate-800 border border-slate-700 text-slate-400'
+              ]">
+              <i data-lucide="layers" class="w-4 h-4"></i>
+              <span>전체 업그레이드 (+{{ updates.dist_upgrade_count }})</span>
+            </button>
+          </div>
+          <span v-else
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs font-medium text-amber-300 shrink-0">
+            <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+            <span>공용 서버 모드에서 업데이트 실행 제한</span>
+          </span>
+        </div>
+
+        <div class="mt-4">
+          <button @click="fetchUpdateStatus"
+            class="w-full p-3 rounded-xl bg-slate-900/60 border border-slate-800 hover:border-slate-700 text-left transition flex items-center space-x-3">
+            <div class="w-8 h-8 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center shrink-0">
+              <i data-lucide="list" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <p class="text-xs font-medium text-slate-200">업그레이드 목록 새로고침</p>
+              <p class="text-[10px] text-slate-500">총 {{ updates.upgradable_count }}개 가능 · 일반 {{ updates.safe_upgrade_count }} / 보류 +{{ updates.dist_upgrade_count }}</p>
+            </div>
+          </button>
+        </div>
+
+        <div v-if="updates.reboot_required"
+          class="mt-4 p-4 rounded-xl bg-amber-500/10 border border-amber-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-start space-x-3">
+            <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-400 shrink-0 mt-0.5"></i>
+            <div class="text-xs space-y-1">
+              <p class="font-semibold text-amber-300">업데이트 적용을 위해 시스템 재부팅이 필요합니다.</p>
+              <p v-if="updates.reboot_required_pkgs && updates.reboot_required_pkgs.length > 0"
+                class="text-amber-200/80 font-mono text-[11px]">
+                관련 패키지: {{ updates.reboot_required_pkgs.join(', ') }}
+              </p>
+            </div>
+          </div>
+          <button v-if="hasCapability('power_control')" @click="triggerSystemAction('reboot')"
+            class="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shrink-0 flex items-center justify-center space-x-1.5">
+            <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+            <span>지금 재부팅</span>
+          </button>
+        </div>
+
+        <div v-if="updates.packages && updates.packages.length > 0" class="mt-6">
+          <h3 class="text-xs font-semibold text-slate-400 mb-2 uppercase tracking-wider">업그레이드 가능한 패키지 ({{
+            updates.upgradable_count }})</h3>
+          <div class="max-h-48 overflow-y-auto space-y-1.5 terminal-scroll pr-1">
+            <div v-for="pkg in updates.packages" :key="pkg.name"
+              class="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800/80 flex items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="font-mono font-medium text-slate-200 truncate">{{ pkg.name }}</span>
+                <span v-if="pkg.kept_back"
+                  title="커널 또는 의존성 변경이 필요해 일반 업그레이드에서 보류됨"
+                  class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 shrink-0">
+                  보류 · 전체 필요
+                </span>
+              </div>
+              <div class="flex items-center space-x-2 font-mono text-[11px] shrink-0">
+                <span class="text-slate-500">{{ pkg.current_version }}</span>
+                <i data-lucide="arrow-right" class="w-3 h-3 text-amber-400"></i>
+                <span class="text-emerald-400 font-bold">{{ pkg.candidate_version }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div v-else
+          class="mt-4 p-3 rounded-xl bg-slate-900/40 border border-slate-800/50 text-xs text-slate-500 text-center">
+          현재 시스템의 모든 패키지가 최신 상태입니다. ✨
+        </div>
+      </div>
+
+      <!-- Real-Time Terminal Output Viewer -->
+      <div class="terminal-window p-4 flex flex-col h-80 shadow-2xl">
+        <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-800 text-xs text-slate-400">
+          <div class="flex items-center space-x-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-yellow-500 inline-block"></span>
+            <span class="w-2.5 h-2.5 rounded-full bg-green-500 inline-block"></span>
+            <span class="ml-2 font-mono text-slate-300 font-semibold">실시간 터미널 콘솔</span>
+            <span v-if="taskRunning" class="text-amber-400 font-mono text-[10px] animate-pulse">[실행 중...]</span>
+          </div>
+          <button @click="terminalLogs = ''" class="hover:text-slate-200 text-[11px]">로그 지우기</button>
+        </div>
+
+        <pre ref="termOutput"
+          class="flex-1 overflow-y-auto terminal-scroll text-xs text-emerald-400 whitespace-pre-wrap leading-relaxed select-text font-mono">{{ terminalLogs || '업데이트 확인이나 업그레이드를 실행하면 실시간 터미널 출력이 여기에 표시됩니다...' }}</pre>
+      </div>
+
+      <!-- Developer Card -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl">
+        <div class="flex items-start space-x-3.5">
+          <div class="text-cyan-400 shrink-0 mt-0.5">
+            <i data-lucide="code-2" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h2 class="text-base font-semibold text-slate-100 leading-tight">Developer</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-1">
+              Vibe-coded by <span class="font-semibold text-slate-200">Kim Jinyoung.</span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Open Source Licenses Card (오픈소스 라이선스 고지) -->
+      <div class="glass-card rounded-2xl p-6 shadow-xl space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="scale" class="w-4 h-4 text-amber-400 shrink-0"></i>
+            <h2 class="text-base font-semibold text-slate-100">오픈소스 라이선스 고지</h2>
+          </div>
+        </div>
+
+        <div class="inline-flex items-center p-1 rounded-xl bg-slate-900/90 border border-slate-800 text-xs">
+          <button @click="licenseTab = 'summary'" :class="[
+              'px-3 py-1.5 rounded-lg font-medium transition',
+              licenseTab === 'summary'
+                ? 'bg-slate-800 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            ]">
+            요약
+          </button>
+          <button @click="licenseTab = 'full'" :class="[
+              'px-3 py-1.5 rounded-lg font-medium transition',
+              licenseTab === 'full'
+                ? 'bg-slate-800 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            ]">
+            전문 보기 ({{ licenses.filename || 'THIRD_PARTY_LICENSES.md' }})
+          </button>
+        </div>
+
+        <div class="rounded-xl bg-slate-900/60 border border-slate-800 max-h-72 overflow-y-auto terminal-scroll">
+          <div v-if="licenseTab === 'summary'">
+            <div v-for="(group, gIdx) in licenses.groups" :key="group.category"
+              :class="gIdx > 0 ? 'border-t border-slate-800/80' : ''">
+              <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider px-4 pt-3.5 pb-1.5">
+                {{ group.category }}
+              </div>
+              <div class="divide-y divide-slate-800/70">
+                <div v-for="item in group.items" :key="group.category + '-' + item.name"
+                  class="px-4 py-2.5 flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="text-sm font-medium text-slate-200">{{ item.name }}</p>
+                    <p v-if="item.note" class="text-[11px] text-slate-400 mt-0.5 leading-relaxed">{{ item.note }}</p>
+                  </div>
+                  <span class="px-2 py-0.5 rounded bg-slate-800/90 border border-slate-700/70 font-mono text-[11px] text-slate-300 shrink-0">
+                    {{ item.license }}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <p v-if="!licenses.groups || licenses.groups.length === 0"
+              class="p-4 text-xs text-slate-500 italic">
+              오픈소스 라이선스 정보를 불러오는 중입니다...
+            </p>
+          </div>
+          <pre v-else
+            class="p-4 text-[11px] font-mono text-slate-300 whitespace-pre-wrap leading-relaxed select-text">{{ licenses.full_text || '라이선스 문서를 불러오는 중입니다...' }}</pre>
+        </div>
+      </div>
+    </main>
+
+<!-- Power Management Modal -->
+    <div v-if="showPowerModal"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
+      @click.self="showPowerModal = false">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+        <h3 class="text-base font-bold text-slate-100 flex items-center space-x-2">
+          <i data-lucide="power" class="w-5 h-5 text-red-400"></i>
+          <span>시스템 전원 관리</span>
+        </h3>
+        <p class="text-xs text-slate-400">시스템을 재부팅하거나 안전하게 전원을 끕니다.</p>
+
+        <div class="flex flex-col space-y-2 pt-2">
+          <button @click="triggerSystemAction('reboot')"
+            class="w-full py-2.5 px-4 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 font-medium text-xs transition flex items-center justify-center space-x-2">
+            <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+            <span>시스템 재부팅 (Reboot)</span>
+          </button>
+          <button @click="triggerSystemAction('shutdown')"
+            class="w-full py-2.5 px-4 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 font-medium text-xs transition flex items-center justify-center space-x-2">
+            <i data-lucide="power" class="w-4 h-4"></i>
+            <span>시스템 종료 (Shutdown)</span>
+          </button>
+          <button @click="showPowerModal = false"
+            class="w-full py-2 px-4 rounded-xl bg-slate-800 text-slate-400 text-xs font-medium hover:text-slate-200 transition">
+            취소
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SSH Toggle Password Modal -->
+    <div v-if="showSshModal"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
+      @click.self="closeSshModal">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+        <div class="flex items-center space-x-3">
+          <div :class="[
+            'w-10 h-10 rounded-xl flex items-center justify-center shrink-0',
+            sshTargetState ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'
+          ]">
+            <i :data-lucide="sshTargetState ? 'unlock' : 'lock'" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-slate-100">
+              SSH 원격 접속 {{ sshTargetState ? '활성화' : '비활성화' }}
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">
+              {{ sshTargetState ? 'SSH 서비스를 켜서 원격 터미널 접속을 허용합니다.' : 'SSH 서비스를 종료하여 원격 터미널 접속을 차단합니다.' }}
+            </p>
+          </div>
+        </div>
+
+        <div class="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 text-xs text-slate-300 space-y-1">
+          <p class="font-medium text-slate-200">리눅스 시스템 계정 인증</p>
+          <p class="text-[11px] text-slate-400">보안을 위해 <span
+              class="font-mono text-purple-300 font-semibold">{{ system.service_user || '시스템' }}</span> 사용자의 비밀번호를 입력하세요.</p>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">시스템 비밀번호</label>
+          <input id="ssh-password-input" type="password" v-model="sshPassword" @keyup.enter="submitSshToggle"
+            placeholder="비밀번호 입력"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 text-sm focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 placeholder-slate-600 transition" />
+          <p v-if="sshError" class="text-xs text-red-400 mt-1.5 flex items-center space-x-1">
+            <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>{{ sshError }}</span>
+          </p>
+        </div>
+
+        <div class="flex items-center space-x-2 pt-2">
+          <button @click="closeSshModal" :disabled="sshLoading"
+            class="flex-1 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition disabled:opacity-50">
+            취소
+          </button>
+          <button @click="submitSshToggle" :disabled="sshLoading || !sshPassword" :class="[
+              'flex-1 py-2.5 px-4 rounded-xl text-xs font-semibold flex items-center justify-center space-x-1.5 transition disabled:opacity-50',
+              sshTargetState 
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-900/30' 
+                : 'bg-red-600 hover:bg-red-500 text-white shadow-lg shadow-red-900/30'
+            ]">
+            <i v-if="sshLoading" data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i>
+            <span>{{ sshLoading ? '확인 중...' : '확인 (적용)' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Hostname Change Modal -->
+    <div v-if="showHostnameModal"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
+      @click.self="closeHostnameModal">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <div class="flex items-center space-x-3">
+          <div
+            class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-gradient-to-tr from-purple-600 to-indigo-500 text-white shadow-lg shadow-purple-500/20 overflow-hidden">
+            <img v-if="modalIconPreviewUrl" :src="modalIconPreviewUrl" alt="Icon Preview"
+              class="w-full h-full object-cover" />
+            <i v-else :data-lucide="hostnameIconInput || 'music'" class="w-5 h-5 text-white"></i>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-base font-bold text-slate-100">
+              {{ hasCapability('hostname_control') ? '호스트 이름 및 아이콘 변경' : '기기 이름 및 아이콘 변경' }}
+            </h3>
+            <p class="text-xs text-slate-400 mt-0.5">
+              {{ hasCapability('hostname_control') ? 'AirPlay · DLNA · mDNS 기기 이름과 브라우저 탭 아이콘에 반영됩니다.' : '서버 호스트명은 유지되며 AirPlay · DLNA · Bluetooth 노출 이름과 상단 헤더에 반영됩니다.' }}
+            </p>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-2">아이콘 선택</label>
+          <div class="grid grid-cols-4 sm:grid-cols-6 gap-2">
+            <button v-for="preset in appIconPresets" :key="preset.id" type="button"
+              @click="selectPresetIcon(preset.id)"
+              :title="preset.label"
+              :class="[
+                'flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-xl border text-[10px] font-medium transition',
+                hostnameIconInput === preset.id
+                  ? 'bg-purple-600/25 border-purple-400 text-purple-200 shadow-sm shadow-purple-500/20'
+                  : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
+              ]">
+              <i :data-lucide="preset.id" class="w-4 h-4"></i>
+              <span class="truncate max-w-full">{{ preset.label }}</span>
+            </button>
+          </div>
+
+          <!-- Custom Image Upload -->
+          <div class="mt-2.5 flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+            <div class="min-w-0">
+              <p class="text-xs font-medium text-slate-200">커스텀 이미지</p>
+              <p class="text-[10px] text-slate-500 truncate">256×256 PNG로 자동 변환되어 상단·탭 아이콘에 적용</p>
+            </div>
+            <input id="custom-icon-file-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
+              class="hidden" @change="onCustomIconFileChange" />
+            <button type="button" @click="triggerCustomIconPicker" :disabled="hostnameLoading"
+              :class="[
+                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium shrink-0 transition',
+                hostnameIconInput === 'custom'
+                  ? 'bg-purple-600/25 border-purple-400 text-purple-200'
+                  : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+              ]">
+              <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
+              <span>이미지 업로드</span>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label for="hostname-edit-input" class="block text-xs font-medium text-slate-300 mb-1.5">
+            {{ hasCapability('hostname_control') ? '새 호스트 이름' : '새 기기 이름' }}
+          </label>
+          <input id="hostname-edit-input" type="text" v-model="hostnameInput"
+            :disabled="hostnameLoading"
+            @keyup.enter="submitHostnameChange"
+            :placeholder="hasCapability('hostname_control') ? '예: musicbox' : '예: 거실 스피커'"
+            :class="[
+              'w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 text-sm focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 placeholder-slate-600 transition disabled:opacity-50',
+              hasCapability('hostname_control') ? 'font-mono' : ''
+            ]" />
+          <p v-if="!hasCapability('hostname_control')" class="text-[11px] text-slate-400 mt-1">
+            한글, 영문, 숫자, 공백 등 1~63자 · 서버 호스트명(<span class="font-mono text-slate-300">{{ system.hostname }}</span>)은 유지되며 AirPlay · DLNA · Bluetooth 이름에만 반영됩니다.
+          </p>
+          <p v-else class="text-[11px] text-slate-500 mt-1">영문 소문자, 숫자, 하이픈(-) 1~63자 · <span class="text-slate-400">.local 접속 중이면 변경 후 새 주소나 IP로 재접속하세요.</span></p>
+          <p v-if="hostnameError" class="text-xs text-red-400 mt-1.5 flex items-center space-x-1">
+            <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>{{ hostnameError }}</span>
+          </p>
+        </div>
+
+        <div class="flex items-center space-x-2 pt-2">
+          <button @click="closeHostnameModal" :disabled="hostnameLoading"
+            class="flex-1 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition disabled:opacity-50">
+            취소
+          </button>
+          <button @click="submitHostnameChange" :disabled="hostnameLoading || !hostnameInput.trim()"
+            class="flex-1 py-2.5 px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center justify-center space-x-1.5 shadow-lg shadow-purple-900/30 transition disabled:opacity-50">
+            <i v-if="hostnameLoading" data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i>
+            <span>{{ hostnameLoading ? '적용 중...' : '확인 (적용)' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Admin Unlock Password Modal -->
+    <div v-if="showAdminLoginModal"
+      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
+      @click.self="closeAdminLoginModal">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4">
+        <div class="flex items-center space-x-3">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-purple-500/10 text-purple-400 border border-purple-500/20">
+            <i data-lucide="lock" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-slate-100">관리자 인증</h3>
+            <p class="text-xs text-slate-400 mt-0.5">관리 메뉴, 호스트 이름, MCP 및 전원 제어를 위해 대시보드 관리자 암호를 입력하세요.</p>
+          </div>
+        </div>
+
+        <div v-if="adminDefaultPassword"
+          class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-200 leading-relaxed">
+          초기 기본 암호는 <span class="font-mono font-semibold text-amber-100">0000</span>입니다. 잠금 해제 후 <span class="font-semibold">시스템 정보</span> 탭에서 변경할 수 있습니다.
+        </div>
+
+        <div>
+          <label for="admin-login-password-input" class="block text-xs font-medium text-slate-300 mb-1.5">관리자 암호</label>
+          <input id="admin-login-password-input" type="password" v-model="adminLoginPassword" @keyup.enter="submitAdminLogin"
+            placeholder="암호 입력"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 text-sm focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 placeholder-slate-600 transition" />
+          <p v-if="adminLoginError" class="text-xs text-red-400 mt-1.5 flex items-center space-x-1">
+            <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0"></i>
+            <span>{{ adminLoginError }}</span>
+          </p>
+        </div>
+
+        <div class="flex items-center space-x-2 pt-2">
+          <button @click="closeAdminLoginModal" :disabled="adminLoginLoading"
+            class="flex-1 py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition disabled:opacity-50">
+            취소
+          </button>
+          <button @click="submitAdminLogin" :disabled="adminLoginLoading || !adminLoginPassword"
+            class="flex-1 py-2.5 px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold flex items-center justify-center space-x-1.5 shadow-lg shadow-purple-900/30 transition disabled:opacity-50">
+            <i v-if="adminLoginLoading" data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i>
+            <span>{{ adminLoginLoading ? '확인 중...' : '잠금 해제' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Notification Banner -->
+    <div v-if="toast.visible" role="status" aria-live="polite"
+      :class="[
+        'fixed bottom-4 right-4 z-50 max-w-md w-[calc(100%-2rem)] sm:w-auto px-4 py-3 rounded-xl border shadow-2xl backdrop-blur-md flex items-start space-x-2.5 text-xs',
+        toast.type === 'error'
+          ? 'bg-slate-900/95 border-red-500/40 text-red-200'
+          : (toast.type === 'warning'
+            ? 'bg-slate-900/95 border-amber-500/40 text-amber-200'
+            : (toast.type === 'success'
+              ? 'bg-slate-900/95 border-emerald-500/40 text-emerald-200'
+              : 'bg-slate-900/95 border-purple-500/40 text-slate-100'))
+      ]">
+      <i :data-lucide="toast.type === 'error' ? 'alert-circle' : (toast.type === 'warning' ? 'alert-triangle' : (toast.type === 'success' ? 'check-circle-2' : 'info'))"
+        class="w-4 h-4 shrink-0 mt-0.5"></i>
+      <span class="flex-1 leading-relaxed break-words">{{ toast.message }}</span>
+      <button type="button" @click="dismissToast"
+        class="text-slate-400 hover:text-slate-100 transition shrink-0" aria-label="알림 닫기">
+        <i data-lucide="x" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+
+  </div>
+
+  <!-- App Script -->
+  <script src="/static/js/app.js?v=20261226_alpine_01"></script>
+</body>
+
+</html>

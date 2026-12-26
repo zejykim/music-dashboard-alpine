@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [2.3.0] - 2026-12-26
+
+### Added
+- **Alpine Linux (OpenRC / `openrc-user`) 경량 에디션 최초 릴리즈**: 메인 프로젝트(`music-dashboard` v2.3.0)와 버전을 동기화하여 단일 정적 Go 바이너리(`linux/amd64`, `linux/arm64`) 기반 웹 관리 대시보드를 Alpine Linux 환경에 맞게 제공합니다.
+- **7개 탭 웹 관리 콘솔**: 오디오 제어(`Mono`, 2초 크로스페이드 자동 전환, 통합 재생 컨트롤, 입력 소스별 볼륨, Bitperfect/스트림 모니터), 유튜브 음악(`yt-dlp` + `mpv`), 한국 인터넷 라디오 15채널, 블루투스(선택 기능), 로컬 USB 음악, OpenRC 시스템 서비스, 시스템 정보(관리자 잠금, 아이콘·기기명 변경, 웹 포트 변경, 테마 전환, 라이선스 고지).
+- **OpenRC 서비스 제어 (`openrc-user` 우선 + 시스템 폴백)**: 총 13개 오디오·스트리밍 서비스(`shairport-sync`, `pipewire`, `wireplumber`, 선택적 `gmediarender`·`upmpdcli`·`mpd`·`pipewire-pulse`·`mono-audio`·`pipewire_patchbay`·`bluealsa-pipewire`·`bluealsa`·`bt-agent`·`bluetooth`) 상태 조회 및 시작/중지/재시작을 지원합니다.
+- **`apk` 패키지 업데이트 콘솔 및 최소 권한 헬퍼**: 실시간 WebSocket 터미널 콘솔로 저장소 확인, 일반/전체 업그레이드, 캐시 정리, 커널 변경 시 재부팅 필요 감지를 제공하며, 고정 서브커맨드 4종(`update`, `upgrade`, `dist-upgrade`, `clean`)만 허용하는 전용 루트 헬퍼(`/usr/local/sbin/music-dashboard-apk`)로 권한을 제한합니다.
+- **GitHub Releases 원클릭 셀프 업데이트**: `zejykim/music-dashboard-alpine` 릴리즈 버전·노트 확인, `SHA256SUMS.txt` 무결성 검증, `sudo` 없는 원자적 바이너리 교체 및 자동 재시작을 지원합니다 (`GET /api/updates/app`, `POST /api/updates/app/apply`).
+- **Streamable HTTP MCP 서버 (34개 도구)**: 전용 포트(`/mcp`, 기본 `8100`, 최초 설치 시 `OFF`)에서 오디오·유튜브·라디오·블루투스·로컬 음악·서비스·시스템 제어 도구 34종, 리소스 2종, 프롬프트 2종과 `Origin` 검증 및 선택적 Bearer 토큰 인증을 제공합니다.
+- **운영 모드 분리 (`dedicated` / `shared`) 및 POSIX 설치·제거 스크립트**: 전용 기기와 공용 서버 모드를 분리해 호스트 전역 제어 API(`403`)와 `sudoers` 권한을 최소화하며, BusyBox/POSIX `sh` 호환 `install.sh`·`uninstall.sh`를 제공합니다.
+
+### Changed
+- **최소 설치 정책에 따른 구성 경량화 (`music-dashboard` v2.3.0 대비)**: Nginx 리버스 프록시(`setup-nginx.sh`, `nginx/`), 실시간 볼륨 노멀라이저(`normalizer-audio`, `swh-plugins`), AirPlay 2용 `nqptp`(AirPlay 1 기준으로 운영), `midi-dashboard`(`mt32-pipewire`) 자동 바로가기 및 연동 기능을 제거했습니다.
+- **Alpine Linux 시스템 인터페이스 전환**: 서비스 관리를 `systemd`에서 OpenRC(`openrc-user`)로, 패키지 관리를 `apt`에서 `apk`로, D-Bus 상태 조회를 `busctl`에서 `dbus-send`로 전환했습니다.
