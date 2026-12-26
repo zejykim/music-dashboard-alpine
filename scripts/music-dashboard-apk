@@ -14,9 +14,15 @@ case "$ACTION" in
         exec /sbin/apk update
         ;;
     upgrade)
+        if [ -x /usr/local/bin/safe-upgrade ]; then
+            exec /usr/local/bin/safe-upgrade --no-update
+        fi
         exec /sbin/apk upgrade
         ;;
     dist-upgrade)
+        if [ -x /usr/local/bin/safe-upgrade ]; then
+            exec /usr/local/bin/safe-upgrade --no-update --available
+        fi
         exec /sbin/apk upgrade --available
         ;;
     clean)
