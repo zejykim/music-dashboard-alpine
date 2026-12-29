@@ -22,7 +22,6 @@ import (
 
 type fakeUpdatesRunner struct {
 	apkListOut    string
-	apkSimOut     string
 	holdCh        chan struct{}
 	mu            sync.Mutex
 	lastCheckArgs []string
@@ -32,9 +31,6 @@ func (f *fakeUpdatesRunner) Run(_ context.Context, args []string, _ platform.Cmd
 	joined := strings.Join(args, " ")
 	if strings.Contains(joined, "apk list -u") {
 		return platform.CmdResult{Code: 0, Stdout: f.apkListOut}
-	}
-	if strings.Contains(joined, "apk upgrade --simulate") {
-		return platform.CmdResult{Code: 0, Stdout: f.apkSimOut}
 	}
 	if strings.Contains(joined, apkHelperPath+" update") {
 		f.mu.Lock()
@@ -75,11 +71,6 @@ func TestParseAPKUpgradableAndRebootRequired(t *testing.T) {
 			"libspa-0.2-bluetooth-1.2.7-r1 aarch64 {pipewire} (MIT) [upgradable from: libspa-0.2-bluetooth-1.2.7-r0]",
 			"linux-lts-6.12.12-r0 aarch64 {linux-lts} (GPL-2.0-only) [upgradable from: linux-lts-6.12.10-r0]",
 		}, "\n"),
-		apkSimOut: strings.Join([]string{
-			"(1/2) Upgrading curl (8.11.0-r0 -> 8.11.1-r0)",
-			"(2/2) Upgrading libspa-0.2-bluetooth (1.2.7-r0 -> 1.2.7-r1)",
-			"OK: 245 MiB in 128 packages",
-		}, "\n"),
 	}
 	cfg := config.Config{
 		ConfigDir:    dir,
@@ -105,14 +96,11 @@ func TestParseAPKUpgradableAndRebootRequired(t *testing.T) {
 	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp.UpgradableCount != 3 || resp.SafeUpgradeCount != 2 || resp.DistUpgradeCount != 1 || len(resp.Packages) != 3 {
-		t.Fatalf("expected 3 total (2 safe, 1 dist), got %+v", resp)
+	if resp.UpgradableCount != 3 || len(resp.Packages) != 3 {
+		t.Fatalf("expected 3 upgradable packages, got %+v", resp)
 	}
 	if resp.Packages[1].Name != "libspa-0.2-bluetooth" || resp.Packages[1].CurrentVersion != "1.2.7-r0" || resp.Packages[1].CandidateVersion != "1.2.7-r1" {
 		t.Fatalf("unexpected hyphenated package split: %+v", resp.Packages[1])
-	}
-	if !resp.Packages[2].KeptBack || resp.Packages[0].KeptBack {
-		t.Fatalf("unexpected kept_back flags: %+v", resp.Packages)
 	}
 	if !resp.RebootRequired || len(resp.RebootRequiredPkgs) != 1 || !strings.Contains(resp.RebootRequiredPkgs[0], "6.12.10-0-lts") {
 		t.Fatalf("expected kernel reboot_required=true, got %+v", resp)
@@ -251,7 +239,7 @@ func TestWebSocketUpdateRunnerAuthSharedAndStream(t *testing.T) {
 	}{
 		{"apk_update", "sudo /usr/local/sbin/music-dashboard-apk update && apk list -u 2>/dev/null", "start"},
 		{"apk_upgrade", "sudo /usr/local/sbin/music-dashboard-apk upgrade && sudo /usr/local/sbin/music-dashboard-apk clean", "start"},
-		{"apk_dist_upgrade", "sudo /usr/local/sbin/music-dashboard-apk dist-upgrade && sudo /usr/local/sbin/music-dashboard-apk clean", "start"},
+		{"apk_dist_upgrade", "", "error"},
 		{"apt_update", "", "error"},
 	} {
 		conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)

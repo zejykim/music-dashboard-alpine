@@ -121,7 +121,7 @@ if [ "$WP_CHANGED" -eq 1 ] && command -v rc-service >/dev/null 2>&1; then
 fi
 
 echo "🔑 [3/4] 시스템 Sudoers / udev 규칙 / 루트 헬퍼 확인 및 정리 중..."
-SYS_PATHS="/etc/sudoers.d/010_music_dashboard /etc/udev/rules.d/99-music-dashboard-usb.rules /etc/default/music-dashboard-usb /usr/local/sbin/music-dashboard-set-hostname /usr/local/sbin/music-dashboard-set-device-name /usr/local/sbin/music-dashboard-usb-mount /usr/local/sbin/music-dashboard-wifi /usr/local/sbin/music-dashboard-apk"
+SYS_PATHS="/etc/sudoers.d/010_music_dashboard /etc/udev/rules.d/99-music-dashboard-usb.rules /etc/conf.d/music-dashboard-usb /etc/default/music-dashboard-usb /usr/local/sbin/music-dashboard-set-hostname /usr/local/sbin/music-dashboard-set-device-name /usr/local/sbin/music-dashboard-usb-mount /usr/local/sbin/music-dashboard-wifi /usr/local/sbin/music-dashboard-apk"
 NEED_SYS_CLEANUP=0
 for p in $SYS_PATHS; do
     if [ -e "$p" ] || [ -L "$p" ]; then

@@ -150,9 +150,9 @@ func TestAppUpdateStatusCacheRefreshAndErrors(t *testing.T) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"tag_name":     "v2.4.0",
-			"html_url":     "https://github.com/zejykim/music-dashboard-alpine/releases/tag/v2.4.0",
-			"body":         "Release notes v2.4.0",
+			"tag_name":     "v99.0.0",
+			"html_url":     "https://github.com/zejykim/music-dashboard-alpine/releases/tag/v99.0.0",
+			"body":         "Release notes v99.0.0",
 			"published_at": "2026-12-26T00:00:00Z",
 		})
 	}))
@@ -188,7 +188,7 @@ func TestAppUpdateStatusCacheRefreshAndErrors(t *testing.T) {
 	if err := json.NewDecoder(rec1.Body).Decode(&resp1); err != nil {
 		t.Fatal(err)
 	}
-	if !resp1.Info.UpdateAvailable || resp1.Info.LatestVersion != "2.4.0" || !resp1.Info.CanApply {
+	if !resp1.Info.UpdateAvailable || resp1.Info.LatestVersion != "99.0.0" || !resp1.Info.CanApply {
 		t.Fatalf("unexpected info: %+v", resp1.Info)
 	}
 	if hits.Load() != 1 {
@@ -232,7 +232,7 @@ func TestAppUpdateStatusCacheRefreshAndErrors(t *testing.T) {
 }
 
 func TestAppUpdateApplyAuthSuccessMismatchAndConflict(t *testing.T) {
-	newBinContent := []byte("brand-new-static-binary-v2.4.0")
+	newBinContent := []byte("brand-new-static-binary-v99.0.0")
 	sumBytes := sha256.Sum256(newBinContent)
 	validHash := hex.EncodeToString(sumBytes[:])
 	var serveBadHash atomic.Bool
@@ -241,17 +241,17 @@ func TestAppUpdateApplyAuthSuccessMismatchAndConflict(t *testing.T) {
 		switch r.URL.Path {
 		case "/repos/zejykim/music-dashboard-alpine/releases/latest":
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"tag_name": "v2.4.0",
-				"html_url": "https://example.invalid/releases/v2.4.0",
+				"tag_name": "v99.0.0",
+				"html_url": "https://example.invalid/releases/v99.0.0",
 				"body":     "notes",
 			})
-		case "/dl/v2.4.0/SHA256SUMS.txt":
+		case "/dl/v99.0.0/SHA256SUMS.txt":
 			h := validHash
 			if serveBadHash.Load() {
 				h = strings.Repeat("0", 64)
 			}
 			_, _ = fmt.Fprintf(w, "%s  music-dashboard-linux-arm64\n", h)
-		case "/dl/v2.4.0/music-dashboard-linux-arm64":
+		case "/dl/v99.0.0/music-dashboard-linux-arm64":
 			_, _ = w.Write(newBinContent)
 		default:
 			w.WriteHeader(http.StatusNotFound)

@@ -342,6 +342,7 @@ fi
 
 if [ "$SERVER_MODE" = "dedicated" ]; then
     echo "🔑 [3/5] 웹 관리용 Sudoers, 호스트 이름, APK 및 USB 마운트 헬퍼 설정 중..."
+    sudo install -d -m 0755 -o root -g root /usr/local/sbin /etc/conf.d
     sudo install -m 0755 -o root -g root "$SCRIPT_DIR/scripts/music-dashboard-set-hostname" /usr/local/sbin/music-dashboard-set-hostname
     sudo install -m 0755 -o root -g root "$SCRIPT_DIR/scripts/music-dashboard-usb-mount" /usr/local/sbin/music-dashboard-usb-mount
     sudo install -m 0755 -o root -g root "$SCRIPT_DIR/scripts/music-dashboard-wifi" /usr/local/sbin/music-dashboard-wifi
@@ -349,7 +350,8 @@ if [ "$SERVER_MODE" = "dedicated" ]; then
 
     USB_DEFAULT_TMP="$(mktemp /tmp/music_dashboard_usb_default.XXXXXX)"
     printf 'DASHBOARD_USER="%s"\n' "$CURRENT_USER" > "$USB_DEFAULT_TMP"
-    sudo install -m 0644 -o root -g root "$USB_DEFAULT_TMP" /etc/default/music-dashboard-usb
+    sudo install -m 0644 -o root -g root "$USB_DEFAULT_TMP" /etc/conf.d/music-dashboard-usb
+    sudo rm -f /etc/default/music-dashboard-usb
     rm -f "$USB_DEFAULT_TMP"
 
     if [ -d /etc/udev/rules.d ]; then
@@ -370,7 +372,7 @@ EOF
     cat <<EOF > "$SUDOERS_TMP"
 # Music Server Web Dashboard Sudoers Privileges (Alpine / OpenRC)
 Cmnd_Alias MUSIC_SVC  = /sbin/rc-service shairport-sync start, /sbin/rc-service shairport-sync stop, /sbin/rc-service shairport-sync restart, /sbin/rc-service gmediarender start, /sbin/rc-service gmediarender stop, /sbin/rc-service gmediarender restart, /sbin/rc-service upmpdcli start, /sbin/rc-service upmpdcli stop, /sbin/rc-service upmpdcli restart, /sbin/rc-service mpd start, /sbin/rc-service mpd stop, /sbin/rc-service mpd restart, /sbin/rc-service bluetooth start, /sbin/rc-service bluetooth stop, /sbin/rc-service bluetooth restart, /sbin/rc-service bluealsa start, /sbin/rc-service bluealsa stop, /sbin/rc-service bluealsa restart, /sbin/rc-service bt-agent start, /sbin/rc-service bt-agent stop, /sbin/rc-service bt-agent restart, /sbin/rc-update add shairport-sync default, /sbin/rc-update del shairport-sync default, /sbin/rc-update add gmediarender default, /sbin/rc-update del gmediarender default, /sbin/rc-update add upmpdcli default, /sbin/rc-update del upmpdcli default, /sbin/rc-update add mpd default, /sbin/rc-update del mpd default, /sbin/rc-update add bluetooth default, /sbin/rc-update del bluetooth default, /sbin/rc-update add bluealsa default, /sbin/rc-update del bluealsa default, /sbin/rc-update add bt-agent default, /sbin/rc-update del bt-agent default
-Cmnd_Alias MUSIC_APK  = /usr/local/sbin/music-dashboard-apk update, /usr/local/sbin/music-dashboard-apk upgrade, /usr/local/sbin/music-dashboard-apk dist-upgrade, /usr/local/sbin/music-dashboard-apk clean
+Cmnd_Alias MUSIC_APK  = /usr/local/sbin/music-dashboard-apk update, /usr/local/sbin/music-dashboard-apk upgrade, /usr/local/sbin/music-dashboard-apk clean
 Cmnd_Alias MUSIC_PWR  = /sbin/reboot, /usr/sbin/reboot, /sbin/poweroff, /usr/sbin/poweroff
 Cmnd_Alias MUSIC_BT   = /usr/bin/l2ping -c 1 -t 1 *, /usr/sbin/l2ping -c 1 -t 1 *, /usr/bin/hcitool dc *, /usr/sbin/hcitool dc *
 Cmnd_Alias MUSIC_HOST = /usr/local/sbin/music-dashboard-set-hostname *
@@ -383,7 +385,7 @@ EOF
     rm -f "$SUDOERS_TMP"
 else
     echo "🔒 [3/5] 공용 서버 모드(shared): 최소 권한 기기 이름 헬퍼만 설정합니다 (전역 호스트 제어 비활성화)..."
-    if sudo install -m 0755 -o root -g root "$SCRIPT_DIR/scripts/music-dashboard-set-device-name" /usr/local/sbin/music-dashboard-set-device-name; then
+    if sudo install -d -m 0755 -o root -g root /usr/local/sbin && sudo install -m 0755 -o root -g root "$SCRIPT_DIR/scripts/music-dashboard-set-device-name" /usr/local/sbin/music-dashboard-set-device-name; then
         SUDOERS_FILE="/etc/sudoers.d/010_music_dashboard"
         SUDOERS_TMP="$(mktemp /tmp/music_dashboard_sudoers.XXXXXX)"
         cat <<EOF > "$SUDOERS_TMP"

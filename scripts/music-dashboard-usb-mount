@@ -18,7 +18,10 @@ fi
 DEV_PATH="/dev/$DEV_NAME"
 MOUNT_BASE="/media/musicbox"
 
-if [ -f /etc/default/music-dashboard-usb ]; then
+if [ -f /etc/conf.d/music-dashboard-usb ]; then
+    # shellcheck disable=SC1091
+    . /etc/conf.d/music-dashboard-usb || true
+elif [ -f /etc/default/music-dashboard-usb ]; then
     # shellcheck disable=SC1091
     . /etc/default/music-dashboard-usb || true
 fi

@@ -240,7 +240,7 @@ set -eu
 export PATH="/usr/sbin:/usr/bin:/sbin:/bin"
 
 if [ "$#" -ne 1 ]; then
-    echo "Usage: $0 <update|upgrade|dist-upgrade|clean>" >&2
+    echo "Usage: $0 <update|upgrade|clean>" >&2
     exit 2
 fi
 
@@ -255,12 +255,6 @@ case "$ACTION" in
             exec /usr/local/bin/safe-upgrade --no-update
         fi
         exec /sbin/apk upgrade
-        ;;
-    dist-upgrade)
-        if [ -x /usr/local/bin/safe-upgrade ]; then
-            exec /usr/local/bin/safe-upgrade --no-update --available
-        fi
-        exec /sbin/apk upgrade --available
         ;;
     clean)
         exec /sbin/apk cache clean

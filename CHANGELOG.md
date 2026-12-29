@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-29
+
+### Added
+- **선택적 `safe-upgrade` 연동 및 저용량 디스크 가이드**: `/usr/local/bin/safe-upgrade`가 설치된 환경에서 웹 UI 업그레이드 시 자동으로 사용하도록 `music-dashboard-apk` 분기를 추가하고 `docs/safe-upgrade-low-disk.md` 가이드를 제공합니다.
+
+### Changed
+- **웜 크림(라이트) / 웜 에스프레소(다크) + 플랫 레드 포인트 테마 적용**: 기존 쿨 슬레이트·퍼플 중심 UI를 라이트/다크 모두 따뜻한 뉴트럴 배경과 그림자를 제거한 플랫 레드 포인트 버튼·활성 탭·슬라이더 스타일로 통일했습니다.
+- **오디오 제어 탭 입력 소스 믹서 개편**: 입력 소스 볼륨 제어 영역을 중첩 카드 대신 헤어라인 구분선으로 정리된 컴팩트 5행 가로 믹서(이름·상태 배지, 얇은 슬라이더, 퍼센트·프리셋·음소거 아이콘)로 변경했습니다.
+- **Alpine `apk` 업그레이드 UI·인터페이스 단순화**: 일상 사용 빈도가 낮은 `전체 업그레이드` 버튼을 제거하고 `업그레이드` 단일 버튼(`apk upgrade`)으로 통합했습니다.
+  - WebSocket 업데이트 러너(`/api/updates/ws/run`)에서 `apk_dist_upgrade` 액션을 제거했습니다.
+  - `GET /api/updates/status` 응답에서 `safe_upgrade_count`, `dist_upgrade_count`, 항목별 `kept_back` 필드를 제거했습니다.
+  - `music-dashboard-apk` 루트 헬퍼 및 `sudoers` 허용 서브커맨드를 `update`, `upgrade`, `clean` 3종으로 축소했습니다 *(기존 설치 기기는 `install.sh` 재실행 권장)*.
+
+### Fixed
+- **Alpine 최소 설치 환경 `/etc/default` 부재 설치 오류 수정**: USB 마운트 설정 파일 경로를 `/etc/conf.d/music-dashboard-usb`로 이전하고 `/usr/local/sbin`·`/etc/conf.d` 디렉터리 생성을 보장하도록 `install.sh`를 수정했으며, 기존 `/etc/default/music-dashboard-usb` 설치 기기 호환 폴백 및 재설치·제거 시 정리를 추가했습니다.
+
 ## [2.3.0] - 2026-12-26
 
 ### Added

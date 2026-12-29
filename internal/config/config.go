@@ -13,7 +13,7 @@ import (
 )
 
 // AppVersion is the single source of truth for internal application versioning (without leading "v").
-var AppVersion = "2.3.0"
+var AppVersion = "2.4.0"
 
 // ServerMode defines whether the host allows appliance-wide controls or runs in multi-service shared mode.
 type ServerMode string

@@ -25,7 +25,6 @@ const apkHelperPath = "/usr/local/sbin/music-dashboard-apk"
 var (
 	apkUpgradableLineRegex = regexp.MustCompile(`^(\S+)\s+(\S+)\s+\{[^}]*\}.*\[upgradable from:\s*(\S+)\]`)
 	apkNameVerRegex        = regexp.MustCompile(`^(.+)-([0-9][^\s-]*-r[0-9]+)$`)
-	apkSimUpgradeRegex     = regexp.MustCompile(`Upgrading\s+(\S+)\s+\(`)
 )
 
 // UpgradablePackage represents one upgradable apk package.
@@ -34,14 +33,11 @@ type UpgradablePackage struct {
 	CurrentVersion   string `json:"current_version"`
 	CandidateVersion string `json:"candidate_version"`
 	Architecture     string `json:"architecture"`
-	KeptBack         bool   `json:"kept_back"`
 }
 
 // UpdateStatusResponse matches GET /api/updates/status.
 type UpdateStatusResponse struct {
 	UpgradableCount    int                 `json:"upgradable_count"`
-	SafeUpgradeCount   int                 `json:"safe_upgrade_count"`
-	DistUpgradeCount   int                 `json:"dist_upgrade_count"`
 	Packages           []UpgradablePackage `json:"packages"`
 	RebootRequired     bool                `json:"reboot_required"`
 	RebootRequiredPkgs []string            `json:"reboot_required_pkgs"`
@@ -226,27 +222,14 @@ func parseAPKUpgradableOutput(stdout string) []UpgradablePackage {
 	return packages
 }
 
-func parseAPKSimulateUpgrades(stdout string) map[string]struct{} {
-	upgrading := make(map[string]struct{})
-	for _, rawLine := range strings.Split(stdout, "\n") {
-		line := strings.TrimSpace(rawLine)
-		if m := apkSimUpgradeRegex.FindStringSubmatch(line); len(m) == 2 {
-			upgrading[m[1]] = struct{}{}
-		}
-	}
-	return upgrading
-}
-
 func (m *Manager) handleStatus(w http.ResponseWriter, r *http.Request) {
 	if m.cfg.MockMode {
 		platform.WriteJSON(w, http.StatusOK, UpdateStatusResponse{
-			UpgradableCount:  3,
-			SafeUpgradeCount: 2,
-			DistUpgradeCount: 1,
+			UpgradableCount: 3,
 			Packages: []UpgradablePackage{
 				{Name: "pipewire", CurrentVersion: "1.4.0-r0", CandidateVersion: "1.4.1-r0", Architecture: "aarch64"},
 				{Name: "wireplumber", CurrentVersion: "0.5.7-r0", CandidateVersion: "0.5.8-r0", Architecture: "aarch64"},
-				{Name: "linux-lts", CurrentVersion: "6.12.10-r0", CandidateVersion: "6.12.12-r0", Architecture: "aarch64", KeptBack: true},
+				{Name: "linux-lts", CurrentVersion: "6.12.10-r0", CandidateVersion: "6.12.12-r0", Architecture: "aarch64"},
 			},
 			RebootRequired:     false,
 			RebootRequiredPkgs: []string{},
@@ -260,32 +243,10 @@ func (m *Manager) handleStatus(w http.ResponseWriter, r *http.Request) {
 		packages = parseAPKUpgradableOutput(res.Stdout)
 	}
 
-	safeCount := len(packages)
-	distCount := 0
-	if len(packages) > 0 {
-		simRes := m.runner.Run(r.Context(), []string{"apk", "upgrade", "--simulate"}, platform.CmdOptions{Timeout: 30 * time.Second})
-		if simRes.Code == 0 && simRes.Stdout != "" {
-			simSet := parseAPKSimulateUpgrades(simRes.Stdout)
-			if len(simSet) > 0 {
-				safeCount = 0
-				for i := range packages {
-					if _, ok := simSet[packages[i].Name]; ok {
-						safeCount++
-					} else {
-						packages[i].KeptBack = true
-						distCount++
-					}
-				}
-			}
-		}
-	}
-
 	rebootReq, rebootPkgs := m.getRebootRequired()
 
 	platform.WriteJSON(w, http.StatusOK, UpdateStatusResponse{
 		UpgradableCount:    len(packages),
-		SafeUpgradeCount:   safeCount,
-		DistUpgradeCount:   distCount,
 		Packages:           packages,
 		RebootRequired:     rebootReq,
 		RebootRequiredPkgs: rebootPkgs,
@@ -372,8 +333,6 @@ func (m *Manager) handleWSRun(w http.ResponseWriter, r *http.Request) {
 		cmd = fmt.Sprintf("sudo %s update && apk list -u 2>/dev/null", apkHelperPath)
 	case "apk_upgrade":
 		cmd = fmt.Sprintf("sudo %s upgrade && sudo %s clean", apkHelperPath, apkHelperPath)
-	case "apk_dist_upgrade":
-		cmd = fmt.Sprintf("sudo %s dist-upgrade && sudo %s clean", apkHelperPath, apkHelperPath)
 	default:
 		_ = conn.WriteJSON(map[string]any{
 			"type":    "error",

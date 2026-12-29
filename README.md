@@ -2,7 +2,7 @@
 
 Alpine Linux(**OpenRC / `openrc-user`**) 최소 설치 기반 오디오 스트리밍 서버를 위한 웹 관리 콘솔(Web GUI Dashboard)과 **Streamable HTTP MCP(Model Context Protocol) 서버**입니다.
 
-Debian 메인 버전([music-dashboard](https://github.com/zejykim/music-dashboard))과 버전(`2.3.0`)을 동기화하되, 최소 설치 목적에 맞춰 **Nginx 리버스 프록시, 볼륨 노멀라이저, AirPlay 2용 `nqptp`, `midi-dashboard` 연동을 제거**한 경량 에디션입니다. 외부 런타임(`.venv`, Python 의존성) 없이 단일 정적 Go 바이너리(`linux/amd64`, `linux/arm64`)로 동작하며, 스마트폰·태블릿·PC 브라우저에서 마스터 볼륨과 통합 재생 제어, 모노/스테레오 출력 전환, 유튜브 음악, 한국 인터넷 라디오, 블루투스, 로컬 음악, OpenRC 서비스, APK 패키지 업데이트, 시스템/SSH/MCP 접속 상태를 원클릭으로 관리할 수 있습니다.
+Debian 메인 버전([music-dashboard](https://github.com/zejykim/music-dashboard))과 버전(`2.4.0`)을 동기화하되, 최소 설치 목적에 맞춰 **Nginx 리버스 프록시, 볼륨 노멀라이저, AirPlay 2용 `nqptp`, `midi-dashboard` 연동을 제거**한 경량 에디션입니다. 외부 런타임(`.venv`, Python 의존성) 없이 단일 정적 Go 바이너리(`linux/amd64`, `linux/arm64`)로 동작하며, 스마트폰·태블릿·PC 브라우저에서 마스터 볼륨과 통합 재생 제어, 모노/스테레오 출력 전환, 유튜브 음악, 한국 인터넷 라디오, 블루투스, 로컬 음악, OpenRC 서비스, APK 패키지 업데이트, 시스템/SSH/MCP 접속 상태를 원클릭으로 관리할 수 있습니다.
 
 > [!WARNING]
 > **보안 안내 (내부 네트워크 전용)**
@@ -22,8 +22,8 @@ Debian 메인 버전([music-dashboard](https://github.com/zejykim/music-dashboar
     * **블루투스**: D-Bus(`MediaPlayer1` / `MediaControl1`, `dbus-send`) 기반 AVRCP 원격 제어 및 기기명 표시, PipeWire PCM 샘플링 기반 무음 대기 자동 필터링
     * **AirPlay / DLNA (`gmediarender` · `upmpdcli`+`mpd`) / Line-In**: 활성 스트리밍 감지 및 `중지` 버튼 지원 (`Line-In` 중지 시 음소거, `upmpdcli`+`mpd` 사용 시 재생/일시정지 및 현재 곡 제목 표시 지원)
   * **2초 크로스페이드 자동 전환 (`시스템 정보` 탭에서 ON/OFF, 기본값 `ON`)**: 재생 중인 소스가 있을 때 새 입력이 들어오면 2초간 페이드아웃하며 자동 전환하고, 2초 이내 새 입력이 끊기거나 짧은 알림음인 경우 기존 출력을 자동 복구 (OFF 시 PipeWire 기본 동시 믹싱)
-* **입력 소스 볼륨 제어**:
-  * `AirPlay`, `DLNA / UPnP`, `블루투스 오디오`, `내장 미디어` 및 `외부 입력`(`pipewire_patchbay` 서비스 구성 시 자동 표시)의 개별 음량·음소거를 조절하고 WirePlumber 설정과 동기화
+* **입력 소스 볼륨 제어 (컴팩트 5행 가로 믹서)**:
+  * `AirPlay`, `DLNA / UPnP`, `블루투스 오디오`, `내장 미디어` 및 `외부 입력`(`pipewire_patchbay` 서비스 구성 시 자동 표시)을 중첩 카드 없는 5행 가로 믹서(상태 배지 · 얇은 슬라이더 · 50/80/100 프리셋 · 음소거 아이콘)로 조절하고 WirePlumber 설정과 동기화
   * `Line-In`이 구성된 환경에서는 디지털 음원 재생 시작 시 Bitperfect 클럭 전환을 위해 자동으로 일시중지하고, 디지털 재생 종료 후 유휴 5초 뒤에 자동 복구
 * **출력 장치(Sink) & Bitperfect / 스트림 모니터**:
   * 다중 오디오 출력 싱크 실시간 전환 (`Mono` 활성화 시 경유 상태 표시 및 출력 장치 전환 시에도 체인 유지)
@@ -69,9 +69,9 @@ Debian 메인 버전([music-dashboard](https://github.com/zejykim/music-dashboar
 * **호스트 이름(또는 기기 이름) 및 아이콘 변경 (상단 헤더 편집 버튼)**: 대시보드 관리자 인증 상태에서 상단 이름 옆 연필 아이콘으로 이름과 대시보드 아이콘(12종 프리셋 또는 커스텀 PNG 이미지 업로드)을 변경할 수 있으며, 좌측 상단과 브라우저 탭 파비콘에 함께 반영 (`dedicated` 모드에서는 OS 호스트명과 `AirPlay`·`DLNA`·블루투스에 반영되며, `shared` 모드에서는 OS 호스트명을 유지한 채 대시보드 헤더 및 오디오 노출 이름만 변경 가능)
 * **오디오 출력 및 전환 설정 (2열)**: `Mono` 다운믹스와 새 입력 `자동 전환`(2초 크로스페이드, 기본값 `ON`)을 한 줄에서 ON/OFF 제어
 * **프로그램 업데이트 (GitHub Releases)**: `시스템 및 패키지 업데이트 관리` 위 카드에서 최신 릴리즈 버전과 릴리즈 노트를 확인(성공 결과 15분 캐시 및 수동 확인 지원)하고, `SHA256SUMS.txt` 무결성 검증 후 `sudo` 없이 실행 파일을 원자적으로 교체·자동 재시작할 수 있습니다 (`dedicated` / `shared` 모드 모두 지원; 루트 헬퍼·`sudoers`·OpenRC 스크립트가 변경된 릴리즈는 `install.sh` 재실행 필요)
-* **시스템 및 패키지 업데이트 관리 (`apk`)**: 저장소 인덱스 확인(`apk update`), 안전한 **일반 업그레이드 (`apk upgrade`)** 와 전체 업그레이드(`apk dist-upgrade`), 완료 시 패키지 캐시 정리(`apk cache clean`), 커널 업데이트 후 재부팅 필요 감지 배너 및 실시간 WebSocket 터미널 콘솔을 제공
+* **시스템 및 패키지 업데이트 관리 (`apk`)**: 저장소 인덱스 확인(`apk update`), **업그레이드 (`apk upgrade`)**, 완료 시 패키지 캐시 정리(`apk cache clean`), 커널 업데이트 후 재부팅 필요 감지 배너 및 실시간 WebSocket 터미널 콘솔을 제공 *(메이저 버전 전환 시에는 SSH에서 `apk upgrade --available` 직접 실행 권장)*
 * **웹 대시보드 포트 변경**: `시스템 정보` 탭의 네트워크 IP 영역 아래에서 웹 대시보드 포트(`1024~65535`)를 관리자 인증 후 변경 가능하며, 충돌 검사·`~/.config/music-dashboard/web.env` 영구 저장·OpenRC 서비스 자동 재시작 후 약 2초 뒤 새 주소로 자동 이동
-* **테마 전환 & 헤더 바로가기**: 상단 좌측 음표 아이콘 클릭 시 `오디오 제어` 첫 화면으로 이동하며, 상단 우측 전원 버튼 왼쪽 아이콘으로 `시스템 설정`(기본) → `라이트` → `다크` 테마를 원클릭 전환 가능
+* **테마 전환 & 헤더 바로가기**: 웜 크림(라이트) / 웜 에스프레소(다크) + 플랫 레드 포인트 테마를 지원하며, 상단 좌측 음표 아이콘 클릭 시 `오디오 제어` 첫 화면으로 이동하고 상단 우측 전원 버튼 왼쪽 아이콘으로 `시스템 설정`(기본) → `라이트` → `다크` 테마를 원클릭 전환 가능
 * **Developer & 오픈소스 라이선스 고지**: 개발자 정보와 사용된 외부 라이브러리 및 시스템 도구의 라이선스 요약·전문 보기(`THIRD_PARTY_LICENSES.md`) 제공
 * **운영 모드 분리 (`dedicated` / `shared`)**:
   * **`dedicated` (기본값)**: 전용 오디오 기기용으로 전원·호스트 이름·SSH·APK 업데이트·USB 마운트·시스템 서비스 제어를 모두 제공합니다.

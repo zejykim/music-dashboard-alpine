@@ -207,8 +207,6 @@ createApp({
     // 업데이트 상태
     const updates = ref({
       upgradable_count: 0,
-      safe_upgrade_count: 0,
-      dist_upgrade_count: 0,
       packages: [],
       reboot_required: false,
       reboot_required_pkgs: []
@@ -1365,12 +1363,6 @@ createApp({
         const res = await fetch('/api/updates/status');
         if (res.ok) {
           const data = await res.json();
-          if (typeof data.safe_upgrade_count !== 'number') {
-            data.safe_upgrade_count = data.upgradable_count || 0;
-          }
-          if (typeof data.dist_upgrade_count !== 'number') {
-            data.dist_upgrade_count = 0;
-          }
           updates.value = data;
           // 탭 뱃지 갱신 (시스템 정보 탭)
           const sysTab = tabs.value.find(t => t.id === 'system');
@@ -1425,7 +1417,7 @@ createApp({
               termOutput.value.scrollTop = termOutput.value.scrollHeight;
             }
           });
-          if ((action === 'apk_upgrade' || action === 'apk_dist_upgrade') && msg.reboot_required) {
+          if (action === 'apk_upgrade' && msg.reboot_required) {
             alert('업그레이드가 완료되었습니다.\n커널 또는 주요 시스템 패키지가 업데이트되어 재부팅이 필요합니다.\n상단 안내 배너의 [지금 재부팅] 버튼 또는 전원 메뉴를 이용해 주세요.');
           }
         } else if (msg.type === 'error') {
