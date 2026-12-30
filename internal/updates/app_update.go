@@ -212,13 +212,13 @@ func (m *Manager) CheckAppUpdate(ctx context.Context, force bool) AppUpdateInfo 
 	if m.cfg.MockMode {
 		return AppUpdateInfo{
 			CurrentVersion:  config.AppVersion,
-			LatestVersion:   "2.4.0",
-			LatestTag:       "v2.4.0",
+			LatestVersion:   "2.5.0",
+			LatestTag:       "v2.5.0",
 			UpdateAvailable: true,
 			Supported:       true,
 			Arch:            "arm64",
 			CanApply:        true,
-			ReleaseURL:      fmt.Sprintf("https://github.com/%s/releases/tag/v2.4.0", repo),
+			ReleaseURL:      fmt.Sprintf("https://github.com/%s/releases/tag/v2.5.0", repo),
 			ReleaseNotes:    "Mock 릴리즈 노트: GitHub Releases 자동 업데이트 테스트",
 			CheckedAt:       time.Now().Unix(),
 			Repo:            repo,
@@ -372,9 +372,9 @@ func (m *Manager) handleAppUpdateApply(w http.ResponseWriter, _ *http.Request) {
 		m.appUpdateMu.Lock()
 		m.appUpdateJob = AppUpdateJobStatus{
 			State:          "completed",
-			CurrentVersion: "2.4.0",
-			TargetVersion:  "2.4.0",
-			Message:        "Mock 모드: v2.4.0 업데이트가 완료되었습니다.",
+			CurrentVersion: "2.5.0",
+			TargetVersion:  "2.5.0",
+			Message:        "Mock 모드: v2.5.0 업데이트가 완료되었습니다.",
 			Restarting:     false,
 			UpdatedAt:      time.Now().UTC().Format(time.RFC3339),
 			Logs: []string{

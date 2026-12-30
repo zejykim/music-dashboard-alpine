@@ -71,8 +71,8 @@ func TestSystemInfoAndLicenses(t *testing.T) {
 	if info.AppVersion != config.AppVersion {
 		t.Fatalf("expected app_version %s, got %s", config.AppVersion, info.AppVersion)
 	}
-	if info.AppVersion != "2.4.0" {
-		t.Fatalf("expected app_version 2.4.0, got %s", info.AppVersion)
+	if info.AppVersion != "2.4.1" {
+		t.Fatalf("expected app_version 2.4.1, got %s", info.AppVersion)
 	}
 	if info.AppIcon != DefaultAppIcon {
 		t.Fatalf("expected default app_icon %q, got %q", DefaultAppIcon, info.AppIcon)
@@ -270,14 +270,34 @@ func TestAppIconAndFavicon(t *testing.T) {
 	mux := http.NewServeMux()
 	mgr.RegisterRoutes(mux)
 
-	// Default favicon
+	// Default favicon uses flat DefaultFaviconBg (no legacy purple gradient)
 	recFav := httptest.NewRecorder()
 	mux.ServeHTTP(recFav, httptest.NewRequest(http.MethodGet, "/api/system/favicon.svg", nil))
 	if recFav.Code != http.StatusOK || !strings.Contains(recFav.Header().Get("Content-Type"), "image/svg+xml") {
 		t.Fatalf("unexpected favicon response: code=%d ct=%q", recFav.Code, recFav.Header().Get("Content-Type"))
 	}
-	if !strings.Contains(recFav.Body.String(), "<svg") {
-		t.Fatalf("expected SVG body, got %q", recFav.Body.String())
+	favBody := recFav.Body.String()
+	if !strings.Contains(favBody, "<svg") || !strings.Contains(favBody, `fill="#D92638"`) {
+		t.Fatalf("expected SVG body with default flat accent fill, got %q", favBody)
+	}
+	if strings.Contains(favBody, "#9333ea") || strings.Contains(favBody, "linearGradient") {
+		t.Fatalf("expected legacy purple gradient removed from favicon, got %q", favBody)
+	}
+
+	// Dynamic bg=#E12D39 on both /api/system/favicon and /api/system/favicon.svg
+	for _, path := range []string{"/api/system/favicon?bg=%23E12D39", "/api/system/favicon.svg?bg=%23E12D39"} {
+		recBg := httptest.NewRecorder()
+		mux.ServeHTTP(recBg, httptest.NewRequest(http.MethodGet, path, nil))
+		if recBg.Code != http.StatusOK || !strings.Contains(recBg.Body.String(), `fill="#E12D39"`) {
+			t.Fatalf("expected %s to use fill=\"#E12D39\", code=%d body=%q", path, recBg.Code, recBg.Body.String())
+		}
+	}
+
+	// Invalid/injection bg safely falls back to DefaultFaviconBg
+	recBadBg := httptest.NewRecorder()
+	mux.ServeHTTP(recBadBg, httptest.NewRequest(http.MethodGet, "/api/system/favicon.svg?bg=red%22%3E%3Cscript%3E", nil))
+	if recBadBg.Code != http.StatusOK || !strings.Contains(recBadBg.Body.String(), `fill="#D92638"`) || strings.Contains(recBadBg.Body.String(), "<script>") {
+		t.Fatalf("expected invalid bg fallback to default color, code=%d body=%q", recBadBg.Code, recBadBg.Body.String())
 	}
 
 	// Unauthenticated POST /api/system/icon -> 401

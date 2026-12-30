@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -20,11 +21,15 @@ const (
 	DefaultAppIcon = "music"
 	// CustomAppIcon identifies a user-uploaded custom PNG icon.
 	CustomAppIcon = "custom"
+	// DefaultFaviconBg is the fallback flat accent background color used for preset SVG favicons.
+	DefaultFaviconBg = "#D92638"
 
 	uiSettingsFilename = "ui_settings.json"
 	customIconFilename = "custom_icon.png"
 	maxCustomIconBytes = 512 * 1024
 )
+
+var faviconHexColorRegex = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 type uiSettingsFile struct {
 	AppIcon     string `json:"app_icon"`
@@ -53,26 +58,35 @@ func IsValidAppIcon(id string) bool {
 	return ok
 }
 
-// RenderFaviconSVG renders a 64x64 SVG favicon with the purple-to-indigo gradient badge and preset icon.
+// NormalizeFaviconBg validates a #RRGGBB hex color and falls back to DefaultFaviconBg.
+func NormalizeFaviconBg(bg string) string {
+	clean := strings.TrimSpace(bg)
+	if faviconHexColorRegex.MatchString(clean) {
+		return clean
+	}
+	return DefaultFaviconBg
+}
+
+// RenderFaviconSVG renders a 64x64 flat SVG favicon using DefaultFaviconBg and the preset icon.
 func RenderFaviconSVG(iconID string) string {
+	return RenderFaviconSVGWithColor(iconID, DefaultFaviconBg)
+}
+
+// RenderFaviconSVGWithColor renders a 64x64 flat SVG favicon with a validated #RRGGBB background color.
+func RenderFaviconSVGWithColor(iconID, bgColor string) string {
 	clean := strings.TrimSpace(iconID)
 	inner, ok := appIconSVGPaths[clean]
 	if !ok {
 		inner = appIconSVGPaths[DefaultAppIcon]
 	}
+	fill := NormalizeFaviconBg(bgColor)
 	return fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs>
-    <linearGradient id="bg" x1="0%%" y1="100%%" x2="100%%" y2="0%%">
-      <stop offset="0%%" stop-color="#9333ea" />
-      <stop offset="100%%" stop-color="#6366f1" />
-    </linearGradient>
-  </defs>
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#bg)" />
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="%s" />
   <g transform="translate(14,14) scale(1.5)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     %s
   </g>
 </svg>
-`, inner)
+`, fill, inner)
 }
 
 func (m *Manager) uiSettingsPath() string {
@@ -233,11 +247,16 @@ func (m *Manager) CustomIconPNG() ([]byte, bool) {
 
 // FaviconSVG returns the SVG favicon markup for overrideIcon (if valid) or the active preset icon.
 func (m *Manager) FaviconSVG(overrideIcon string) string {
+	return m.FaviconSVGWithColor(overrideIcon, DefaultFaviconBg)
+}
+
+// FaviconSVGWithColor returns the SVG favicon markup using a validated #RRGGBB background color.
+func (m *Manager) FaviconSVGWithColor(overrideIcon, bgColor string) string {
 	clean := strings.TrimSpace(overrideIcon)
 	if IsValidAppIcon(clean) {
-		return RenderFaviconSVG(clean)
+		return RenderFaviconSVGWithColor(clean, bgColor)
 	}
-	return RenderFaviconSVG(m.CurrentAppIcon())
+	return RenderFaviconSVGWithColor(m.CurrentAppIcon(), bgColor)
 }
 
 func writeNoCacheHeaders(w http.ResponseWriter, contentType string) {
@@ -248,18 +267,21 @@ func writeNoCacheHeaders(w http.ResponseWriter, contentType string) {
 }
 
 func (m *Manager) handleFaviconSVG(w http.ResponseWriter, r *http.Request) {
-	svg := m.FaviconSVG(r.URL.Query().Get("icon"))
+	q := r.URL.Query()
+	svg := m.FaviconSVGWithColor(q.Get("icon"), q.Get("bg"))
 	writeNoCacheHeaders(w, "image/svg+xml; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(svg))
 }
 
 func (m *Manager) handleFavicon(w http.ResponseWriter, r *http.Request) {
-	override := strings.TrimSpace(r.URL.Query().Get("icon"))
+	q := r.URL.Query()
+	override := strings.TrimSpace(q.Get("icon"))
+	bg := q.Get("bg")
 	if IsValidAppIcon(override) {
 		writeNoCacheHeaders(w, "image/svg+xml; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(RenderFaviconSVG(override)))
+		_, _ = w.Write([]byte(RenderFaviconSVGWithColor(override, bg)))
 		return
 	}
 	if data, ok := m.CustomIconPNG(); ok {
@@ -270,7 +292,7 @@ func (m *Manager) handleFavicon(w http.ResponseWriter, r *http.Request) {
 	}
 	writeNoCacheHeaders(w, "image/svg+xml; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(RenderFaviconSVG(m.CurrentAppIcon())))
+	_, _ = w.Write([]byte(RenderFaviconSVGWithColor(m.CurrentAppIcon(), bg)))
 }
 
 func (m *Manager) handleCustomIconPNG(w http.ResponseWriter, r *http.Request) {

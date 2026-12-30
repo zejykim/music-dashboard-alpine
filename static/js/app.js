@@ -35,6 +35,9 @@ createApp({
         window.matchMedia('(prefers-color-scheme: light)').matches
       );
       document.documentElement.classList.toggle('light-mode', !!isLight);
+      if (typeof applyFavicon === 'function' && typeof system !== 'undefined' && system.value) {
+        applyFavicon(system.value.app_icon || 'music', system.value.app_icon_version || '');
+      }
     };
     const themeIcon = computed(() => {
       if (themeMode.value === 'light') return 'sun';
@@ -373,14 +376,33 @@ createApp({
       { id: 'heart', label: '하트' }
     ];
 
+    const getAccentHexColor = () => {
+      try {
+        const raw = getComputedStyle(document.documentElement).getPropertyValue('--hb-accent').trim();
+        if (/^#[0-9a-fA-F]{6}$/.test(raw)) return raw;
+        const shortHex = raw.match(/^#([0-9a-fA-F])([0-9a-fA-F])([0-9a-fA-F])$/);
+        if (shortHex) return `#${shortHex[1]}${shortHex[1]}${shortHex[2]}${shortHex[2]}${shortHex[3]}${shortHex[3]}`;
+        const rgb = raw.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+        if (rgb) {
+          const toHex = (n) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0');
+          return `#${toHex(rgb[1])}${toHex(rgb[2])}${toHex(rgb[3])}`;
+        }
+      } catch (e) {}
+      return '';
+    };
+
     let lastAppliedFaviconKey = '';
     const applyFavicon = (iconId, iconVersion) => {
       const next = iconId || 'music';
       const ver = iconVersion || '';
-      const key = `${next}:${ver}`;
+      const bg = next === 'custom' ? '' : getAccentHexColor();
+      const key = `${next}:${ver}:${bg}`;
       if (lastAppliedFaviconKey === key) return;
       lastAppliedFaviconKey = key;
-      const href = `/api/system/favicon?v=${encodeURIComponent(ver || `${next}_${Date.now()}`)}`;
+      const params = new URLSearchParams();
+      params.set('v', ver || `${next}_${Date.now()}`);
+      if (bg) params.set('bg', bg);
+      const href = `/api/system/favicon?${params.toString()}`;
       const mimeType = next === 'custom' ? 'image/png' : 'image/svg+xml';
       const iconEl = document.getElementById('app-favicon');
       const shortcutEl = document.getElementById('app-shortcut-favicon');

@@ -99,8 +99,8 @@
   </style>
   <!-- Custom CSS -->
   <link rel="stylesheet" href="/static/css/style.css?v=20261229_02">
-  <link id="app-favicon" rel="icon" href="/api/system/favicon">
-  <link id="app-shortcut-favicon" rel="shortcut icon" href="/api/system/favicon">
+  <link id="app-favicon" rel="icon" href="/api/system/favicon?v=2.4.1">
+  <link id="app-shortcut-favicon" rel="shortcut icon" href="/api/system/favicon?v=2.4.1">
 </head>
 
 <body class="min-h-screen antialiased flex flex-col">
@@ -1996,7 +1996,7 @@
             <span class="text-slate-500 block mb-1">프로그램 버전</span>
             <div class="flex items-center space-x-2 mt-1">
               <span class="hb-accent-badge px-2.5 py-1 rounded font-mono font-semibold">
-                {{ system.app_version || '2.4.0' }}
+                {{ system.app_version || '2.4.1' }}
               </span>
             </div>
           </div>
@@ -2168,7 +2168,7 @@
 
         <div class="flex items-center flex-wrap gap-2 text-xs">
           <span class="px-2.5 py-1 rounded-lg bg-slate-900/70 border border-slate-800 font-mono text-slate-200">
-            현재: v{{ appUpdateInfo.current_version || system.app_version || '2.4.0' }}
+            현재: v{{ appUpdateInfo.current_version || system.app_version || '2.4.1' }}
           </span>
           <span v-if="appUpdateInfo.latest_version" class="hb-accent-badge px-2.5 py-1 rounded-lg font-mono">
             최신: v{{ appUpdateInfo.latest_version }}
@@ -2674,7 +2674,7 @@
   </div>
 
   <!-- App Script -->
-  <script src="/static/js/app.js?v=20261229_alpine_01"></script>
+  <script src="/static/js/app.js?v=20261230_01"></script>
 </body>
 
 </html>

@@ -51,6 +51,9 @@ func (r *ExecRunner) Run(ctx context.Context, args []string, opts CmdOptions) Cm
 	if len(args) == 0 {
 		return CmdResult{Code: -1, Stderr: "empty command"}
 	}
+	if opts.Detached {
+		return r.startDetached(exec.Command(args[0], args[1:]...), opts)
+	}
 	runCtx, cancel := withOptionalTimeout(ctx, opts.Timeout)
 	defer cancel()
 
@@ -63,6 +66,15 @@ func (r *ExecRunner) RunShell(ctx context.Context, command string, opts CmdOptio
 	if strings.TrimSpace(command) == "" {
 		return CmdResult{Code: -1, Stderr: "empty command"}
 	}
+	if opts.Detached {
+		var cmd *exec.Cmd
+		if runtime.GOOS == "windows" {
+			cmd = exec.Command("cmd", "/C", command)
+		} else {
+			cmd = exec.Command("sh", "-c", command)
+		}
+		return r.startDetached(cmd, opts)
+	}
 	runCtx, cancel := withOptionalTimeout(ctx, opts.Timeout)
 	defer cancel()
 
@@ -73,6 +85,36 @@ func (r *ExecRunner) RunShell(ctx context.Context, command string, opts CmdOptio
 		cmd = exec.CommandContext(runCtx, "sh", "-c", command)
 	}
 	return r.execute(runCtx, cmd, opts)
+}
+
+// startDetached launches cmd in its own session with stdin/stdout/stderr detached from parent pipes
+// so self-restart commands (e.g. rc-service --user music-dashboard restart) never receive SIGPIPE
+// or context cancellation when the parent process stops.
+func (r *ExecRunner) startDetached(cmd *exec.Cmd, opts CmdOptions) CmdResult {
+	if opts.Dir != "" {
+		cmd.Dir = opts.Dir
+	}
+	setDetachedProcAttr(cmd)
+	if len(opts.Env) > 0 {
+		cmd.Env = append(os.Environ(), opts.Env...)
+	}
+	if len(opts.Input) > 0 {
+		cmd.Stdin = bytes.NewReader(opts.Input)
+	}
+	// Leaving Stdout/Stderr nil connects them to os.DevNull with no parent pipes.
+	cmd.Stdout = nil
+	cmd.Stderr = nil
+
+	if err := cmd.Start(); err != nil {
+		return CmdResult{
+			Code:   -1,
+			Stderr: err.Error(),
+		}
+	}
+	go func() {
+		_ = cmd.Wait()
+	}()
+	return CmdResult{Code: 0}
 }
 
 func (r *ExecRunner) execute(ctx context.Context, cmd *exec.Cmd, opts CmdOptions) CmdResult {

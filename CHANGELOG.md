@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.1] - 2026-12-30
+
+### Fixed
+- **브라우저 탭 파비콘 색상 테마 자동 연동**: 기존 보라–인디고 그라데이션 하드코딩을 제거하고 현재 라이트/다크 테마의 플랫 레드 포인트 색상(`#D92638` / `#E12D39`)과 실시간으로 연동되도록 수정했습니다. (커스텀 PNG 아이콘 업로드 시에는 기존과 동일하게 PNG가 우선 표시됩니다.)
+- **셀프 업데이트·포트 변경 시 서비스 `stopped` 상태 고착 수정**: `rc-service --user music-dashboard restart`가 부모 프로세스의 파이프 종료(`SIGPIPE`)나 컨텍스트 취소에 영향을 받지 않도록 분리 실행해 업데이트·포트 변경 후에도 대시보드 서비스가 정상적으로 재시작됩니다.
+
 ## [2.4.0] - 2026-12-29
 
 ### Added

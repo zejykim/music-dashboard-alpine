@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## 1. 프로젝트 개요 및 기술 스택
-- **목적**: Alpine Linux(**OpenRC / `openrc-user`**) 최소 설치 기반 오디오 스트리밍 서버용 웹 관리 대시보드 및 Streamable HTTP MCP 서버. 메인 저장소(`music-dashboard`, Debian 13 기준)와 버전(`2.4.0`)을 동기화하되, Nginx·볼륨 노멀라이저(`swh-plugins`)·AirPlay 2용 `nqptp`·`midi-dashboard`(`mt32-pipewire`) 연동을 제거한 별도 경량 저장소.
+- **목적**: Alpine Linux(**OpenRC / `openrc-user`**) 최소 설치 기반 오디오 스트리밍 서버용 웹 관리 대시보드 및 Streamable HTTP MCP 서버. 메인 저장소(`music-dashboard`, Debian 13 기준)와 버전(`2.4.1`)을 동기화하되, Nginx·볼륨 노멀라이저(`swh-plugins`)·AirPlay 2용 `nqptp`·`midi-dashboard`(`mt32-pipewire`) 연동을 제거한 별도 경량 저장소.
 - **백엔드**: Go 1.24+ 표준 라이브러리 중심 (`net/http` `ServeMux` 메서드·경로 패턴, `os/exec`, `encoding/json`, `crypto/pbkdf2`, `log/slog`, `embed`). 외부 웹 프레임워크는 사용하지 않으며 직접 의존 모듈은 3개(`github.com/google/uuid v1.6.0`, `github.com/gorilla/websocket v1.5.3`, `github.com/shirou/gopsutil/v4 v4.25.1`)로 최소화.
 - **정적 빌드 타겟**: 항상 `CGO_ENABLED=0`으로 완전 정적 바이너리(`linux/amd64`, `linux/arm64`)를 빌드.
 - **프론트엔드**: 단일 HTML([static/index.html](static/index.html)) 기반 Vue 3 CDN + Tailwind CSS CDN + Lucide Icons CDN + [static/js/app.js](static/js/app.js) + [static/css/style.css](static/css/style.css) (별도 Node/번들러 빌드 없음, 바이너리 실행 시 외부 `static/` 우선 로드 후 [assets.go](assets.go) `//go:embed static` 폴백).
@@ -19,7 +19,7 @@ music-dashboard-alpine/
 │   ├── main_test.go
 │   └── contract_test.go               # dedicated/shared 블랙박스 HTTP·WS·MCP 계약 테스트
 ├── internal/
-│   ├── config/                        # AppVersion("2.4.0", -ldflags -X 주입 지원), ServerMode(dedicated/shared), Capabilities 6종(CapAPKUpdates), web.env 포트 로드, MockMode, slog stderr 로거
+│   ├── config/                        # AppVersion("2.4.1", -ldflags -X 주입 지원), ServerMode(dedicated/shared), Capabilities 6종(CapAPKUpdates), web.env 포트 로드, MockMode, slog stderr 로거
 │   ├── platform/                      # CmdRunner(run_cmd/stream, Detached Setsid), proc_unix.go/proc_other.go, fsatomic(0600 임시파일→os.Rename), auth(PBKDF2·30분 슬라이딩·5회 429), mpv JSON IPC, httpjson(AppError·RequireAdmin·RequireCap)
 │   ├── system/                        # 시스템 리소스(gopsutil/v4), server_mode/capabilities, embedded/disk 라이선스, 관리자 인증, SSH(sshd) sudo, 호스트명/기기 표시 이름 헬퍼, POST /api/system/port(web.env 갱신·Detached 재시작), 전원 관리, icon.go, wifi.go
 │   ├── services/                      # ManagedServices 13개(optional 10개, bluetooth 포함, user 우선→system 폴백) 병렬 OpenRC 조회, shared 모드 system 스코프 403 차단, LineInHook
@@ -58,7 +58,7 @@ music-dashboard-alpine/
   - 패키지 간 순환 참조 방지를 위해 소비자 측 인터페이스(`AudioCoordinator`, `YouTubePlayer`/`RadioPlayer`/`LocalPlayer`, `LineInHook`, `MCPStatusProvider`)를 두고 `cmd/music-dashboard/main.go`에서 배선.
 - **OpenRC `openrc-user` 연동 및 셀프 재시작 안전성**:
   - 모든 서비스 제어는 `rc-service --user` / `rc-update --user`를 우선 시도하고, 없으면 시스템(`/etc/init.d/`)으로 폴백한다.
-  - `POST /api/system/port`와 `POST /api/updates/app/apply`의 비동기 셀프 재시작(`rc-service --user music-dashboard restart`)은 `platform.CmdOptions{Detached: true}`(`Setsid: true`, `internal/platform/proc_unix.go`)로 실행해 `supervise-daemon`이 프로세스 그룹을 종료할 때 재시작 명령이 함께 죽지 않도록 보호한다.
+  - `POST /api/system/port`와 `POST /api/updates/app/apply`의 비동기 셀프 재시작(`rc-service --user music-dashboard restart`)은 `platform.CmdOptions{Detached: true}`(`Setsid: true`, `internal/platform/proc_unix.go`, `os.DevNull` 분리·`exec.Command` 컨텍스트 미연결)로 실행해 부모 종료 시 `SIGPIPE`나 컨텍스트 취소로 재시작이 중단되어 `stopped` 상태로 남지 않도록 보호한다.
 - **공용 서버 모드(`shared`) 정책 및 우선순위**:
   - 우선순위: 환경변수(`MUSIC_DASHBOARD_MODE`, `MUSIC_DASHBOARD_ALLOW_APK_UPDATES` 등) > `~/.config/music-dashboard/server_mode.json` > 기본값 `dedicated`.
   - `shared` 모드에서는 호스트 전역 제어 6종(`power_control`, `hostname_control`, `ssh_control`, `apk_updates`/`CapAPKUpdates`, `usb_mount_control`, `system_services_control`)을 `platform.RequireCap`, `updates` WS 가드, MCP `services_control` 가드에서 차단(`403` / `feature_disabled`).

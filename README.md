@@ -2,7 +2,13 @@
 
 Alpine Linux(**OpenRC / `openrc-user`**) 최소 설치 기반 오디오 스트리밍 서버를 위한 웹 관리 콘솔(Web GUI Dashboard)과 **Streamable HTTP MCP(Model Context Protocol) 서버**입니다.
 
-Debian 메인 버전([music-dashboard](https://github.com/zejykim/music-dashboard))과 버전(`2.4.0`)을 동기화하되, 최소 설치 목적에 맞춰 **Nginx 리버스 프록시, 볼륨 노멀라이저, AirPlay 2용 `nqptp`, `midi-dashboard` 연동을 제거**한 경량 에디션입니다. 외부 런타임(`.venv`, Python 의존성) 없이 단일 정적 Go 바이너리(`linux/amd64`, `linux/arm64`)로 동작하며, 스마트폰·태블릿·PC 브라우저에서 마스터 볼륨과 통합 재생 제어, 모노/스테레오 출력 전환, 유튜브 음악, 한국 인터넷 라디오, 블루투스, 로컬 음악, OpenRC 서비스, APK 패키지 업데이트, 시스템/SSH/MCP 접속 상태를 원클릭으로 관리할 수 있습니다.
+> [!IMPORTANT]
+> **프로젝트 범위 안내 (관리·제어 인터페이스)**
+> - 이 프로젝트는 오디오 스트리밍 서버 전체를 설치하는 올인원 패키지가 아니라, **사용자가 미리 설치·구성해 둔 시스템 오디오/스트리밍 서비스를 제어하기 위한 웹 관리 인터페이스**입니다.
+> - **사전 구성 필요**: `PipeWire` / `WirePlumber` 및 연동할 외부 OpenRC 서비스(`shairport-sync` AirPlay 1, DLNA/UPnP `gmediarender` 또는 `upmpdcli`+`mpd`, 블루투스 오디오, `pipewire_patchbay`, `mono-audio` 등)는 사용자가 먼저 설치·설정해 두어야 합니다.
+> - **대시보드가 직접 제공**: `install.sh`는 대시보드 본체와 `mpv`, `yt-dlp`, `curl` 등 자체 재생에 필요한 도구만 설치하므로 **유튜브 음악·인터넷 라디오·로컬 USB 음악** 재생은 별도 스트리밍 데몬 없이도 사용할 수 있습니다.
+
+Debian 메인 버전([music-dashboard](https://github.com/zejykim/music-dashboard))과 버전(`2.4.1`)을 동기화하되, 최소 설치 목적에 맞춰 **Nginx 리버스 프록시, 볼륨 노멀라이저, AirPlay 2용 `nqptp`, `midi-dashboard` 연동을 제거**한 경량 에디션입니다. 외부 런타임(`.venv`, Python 의존성) 없이 단일 정적 Go 바이너리(`linux/amd64`, `linux/arm64`)로 동작하며, 스마트폰·태블릿·PC 브라우저에서 마스터 볼륨과 통합 재생 제어, 모노/스테레오 출력 전환, 유튜브 음악, 한국 인터넷 라디오, 블루투스, 로컬 음악, OpenRC 서비스, APK 패키지 업데이트, 시스템/SSH/MCP 접속 상태를 원클릭으로 관리할 수 있습니다.
 
 > [!WARNING]
 > **보안 안내 (내부 네트워크 전용)**
@@ -113,6 +119,9 @@ Debian 메인 버전([music-dashboard](https://github.com/zejykim/music-dashboar
   *(Windows/macOS 개발 환경에서는 UI·API 확인용 `--mock` 모드로 동작하며 실제 오디오/시스템 제어는 수행되지 않습니다.)*
 * **필수 기본 패키지**: `sudo`, `dbus`, `pipewire`, `pipewire-pulse`, `wireplumber`, `pactl`, `wpctl`, `pw-record`, `pw-link`
 * **선택 스트리밍 백엔드** (`시스템 서비스` 탭 연동 시): `shairport-sync` (AirPlay 1), `gmediarender` 또는 `upmpdcli`+`mpd`, PipeWire 네이티브 블루투스 또는 BlueALSA(`bluealsa`, `bt-agent`)
+
+> [!NOTE]
+> `install.sh`는 위 기본 오디오 환경(`PipeWire` / `WirePlumber`)과 선택 OpenRC 스트리밍·DSP 백엔드(`shairport-sync`, `gmediarender`, `upmpdcli`/`mpd`, 블루투스, `mono-audio`, `pipewire_patchbay` 등)를 **자동 설치하지 않습니다.** 필요한 서비스는 사전에 설치·구성해 두어야 하며, 설치되지 않은 선택 서비스는 UI에서 자동으로 숨기거나 비활성화됩니다.
 
 ### 1. 자동 설치 (권장)
 
